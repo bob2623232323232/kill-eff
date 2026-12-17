@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "killfx",
+  "version": "${version}",
+  "name": "Kill FX",
+  "description": "Kill effects: when you kill a player or mob they blow up (or fireworks, lightning, soul release and more), with a kill popup, streaks and a themed settings panel.",
+  "authors": [
+    "Sixbell Studios"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.killfx.KillFxClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
