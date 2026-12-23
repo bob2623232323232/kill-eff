@@ -71,6 +71,8 @@ public class Config {
             anim = b(o, "anim", anim);
             lowPerf = b(o, "lowPerf", lowPerf);
             if (old) effect = 0;
+            // "Random" sat at 12 before more effects were added.
+            else if (o.get("fxv").getAsInt() == 4 && effect == 12) effect = KillEffects.RANDOM_IDX;
             kills = i(o, "kills", kills, 0, Integer.MAX_VALUE);
             bestStreak = i(o, "bestStreak", bestStreak, 0, Integer.MAX_VALUE);
         } catch (Exception e) {
@@ -81,7 +83,7 @@ public class Config {
     public static void save() {
         try {
             JsonObject o = new JsonObject();
-            o.addProperty("fxv", 4);
+            o.addProperty("fxv", 5);
             o.addProperty("effect", effect);
             o.addProperty("intensity", intensity);
             o.addProperty("volume", volume);
