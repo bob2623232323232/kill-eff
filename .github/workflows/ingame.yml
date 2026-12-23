@@ -1,0 +1,29 @@
+name: ingame-demo
+on:
+  push:
+    branches: [ingame-demo]
+permissions:
+  contents: write
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.2.1 }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool imagemagick libgl1-mesa-dri ffmpeg
+      # the jar people get is built before the recording code is added
+      - run: gradle build && mkdir -p shots && cp build/libs/kill-fx.jar shots/kill-fx.jar
+      - run: |
+          cp test/Demo.java src/main/java/dev/killfx/
+          sed -i 's/KillTracker.tick(mc);/KillTracker.tick(mc); Demo.tick(mc);/' src/main/java/dev/killfx/KillFxClient.java
+          bash test/ingame.sh
+      - if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          tail -n 300 game.log > shots/log.txt || true
+          git add shots && git commit -m "in-game recording" && git push
