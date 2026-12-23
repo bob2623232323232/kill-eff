@@ -43,7 +43,15 @@ public final class KillEffects {
             new Def("Blood Burst", "A heavy red splash.", 0xFFDC2626, 0xFF7F1D1D, Sketch.FOUNTAIN, KillEffects::blood),
             new Def("Angel", "Golden wings and a halo.", 0xFFFFC83D, 0xFFFFE9A6, Sketch.RISE, KillEffects::angel),
             new Def("Sakura", "A swirl of blossoms.", 0xFFFF8FB8, 0xFFFFD1E0, Sketch.SPIRAL, KillEffects::sakura),
-            new Def("Jackpot", "Gold rains out of them.", 0xFFFFC83D, 0xFF4ADE80, Sketch.FOUNTAIN, KillEffects::jackpot)
+            new Def("Jackpot", "Gold rains out of them.", 0xFFFFC83D, 0xFF4ADE80, Sketch.FOUNTAIN, KillEffects::jackpot),
+            new Def("Meteor", "A burning rock drops on them.", 0xFFFF5A1F, 0xFFFFD23F, Sketch.BOLT, KillEffects::meteor),
+            new Def("UFO", "Beamed up and gone.", 0xFF58FF8A, 0xFF9CA3AF, Sketch.RISE, KillEffects::ufo),
+            new Def("Skull", "A giant skull rises over them.", 0xFFF1F5F9, 0xFFEF4444, Sketch.BURST, KillEffects::skull),
+            new Def("Heartbreak", "A big heart that snaps in two.", 0xFFFF3D6E, 0xFFFF9BB5, Sketch.BURST, KillEffects::heartbreak),
+            new Def("Tombstone", "A grave pops up where they fell.", 0xFF9CA3AF, 0xFF22D3EE, Sketch.RISE, KillEffects::tombstone),
+            new Def("Rainbow", "A rainbow arches over the body.", 0xFFFF4D4D, 0xFF4DA6FF, Sketch.RING, KillEffects::rainbow),
+            new Def("Rocket", "Launched into the sky, then boom.", 0xFFFF9A2E, 0xFF3DF2FF, Sketch.RISE, KillEffects::rocket),
+            new Def("Disintegrate", "They crumble to ash and blow away.", 0xFF9CA3AF, 0xFFFF7A1A, Sketch.BURST, KillEffects::disintegrate)
     };
 
     public static final int COUNT = DEFS.length;
@@ -182,6 +190,21 @@ public final class KillEffects {
             l.addEntity(b);
         }
 
+        /** Draws pixel art standing up and facing the viewer. Each non-space letter is one dot. */
+        void art(String[] rows, double baseY, double pixel, java.util.function.IntFunction<ParticleOptions> colour, double shift) {
+            double yaw = Math.toRadians(Minecraft.getInstance().player.getYRot());
+            double rx = Math.cos(yaw), rz = Math.sin(yaw);
+            for (int row = 0; row < rows.length; row++) {
+                for (int col = 0; col < rows[row].length(); col++) {
+                    char ch = rows[row].charAt(col);
+                    if (ch == ' ') continue;
+                    double off = (col - (rows[row].length() - 1) / 2.0) * pixel;
+                    off += Math.signum(off) * shift;
+                    still(colour.apply(ch), x + rx * off, baseY + (rows.length - 1 - row) * pixel, z + rz * off);
+                }
+            }
+        }
+
         void firework(double ox, double oy, double oz, FireworkExplosion.Shape shape, int c1, int c2) {
             l.createFireworks(x + ox, y + oy, z + oz, 0, 0, 0,
                     List.of(new FireworkExplosion(shape, IntList.of(c1, c2), IntList.of(0xFFFFFF), true, true)));
@@ -314,14 +337,14 @@ public final class KillEffects {
     private static void blood(Ctx c) {
         c.snd(SoundEvents.PLAYER_SPLASH, 0.9f, 0.6f);
         c.anim(0, 10, f -> {
-            for (int i = 0, k = c.n(26); i < k; i++) {
+            for (int i = 0, k = c.n(45); i < k; i++) {
                 double a = R.nextDouble() * TAU, r = R.nextDouble() * (0.3 + f * 0.18);
                 double py = c.cy + Math.sin(f / 9.0 * Math.PI) * 1.2 - f * 0.09 + R.nextGaussian() * 0.25;
-                c.still(dust(R.nextBoolean() ? 0xB80F0F : 0x6E0A0A, 1.2f + R.nextFloat()),
+                c.still(dust(R.nextBoolean() ? 0xFF1A1A : 0xC40C0C, 2.5f + R.nextFloat()),
                         c.x + Math.cos(a) * r, py, c.z + Math.sin(a) * r);
             }
         });
-        c.anim(9, 10, f -> c.circle(dust(0x7A0C0C, 2f), c.y + 0.05, 0.3 + f * 0.14, 14 + f));
+        c.anim(9, 10, f -> c.circle(dust(0xE01010, 3.5f), c.y + 0.1, 0.4 + f * 0.2, 20 + f * 2));
     }
 
     private static void angel(Ctx c) {
@@ -335,11 +358,13 @@ public final class KillEffects {
                 double t = i / (double) k, out = t * 2.0 * flap;
                 double top = Math.sin(t * Math.PI * 0.8) * 1.1;
                 for (int side = -1; side <= 1; side += 2) {
-                    c.still(dust(0xFFFFFF, 1.1f), c.x + rx * out * side, c.cy + lift + top, c.z + rz * out * side);
-                    c.still(dust(0xFFE9A6, 0.9f), c.x + rx * out * side, c.cy + lift + top - 0.45 * (1 - t * 0.5), c.z + rz * out * side);
+                    c.still(dust(0xFFFFFF, 2.2f), c.x + rx * out * side, c.cy + lift + top, c.z + rz * out * side);
+                    c.still(dust(0xFFE9A6, 2f), c.x + rx * out * side, c.cy + lift + top - 0.45 * (1 - t * 0.5), c.z + rz * out * side);
                 }
             }
-            c.circle(dust(0xFFC83D, 1f), c.y + c.h + 0.5 + lift, 0.4, 14);
+            c.circle(dust(0xFFC83D, 2f), c.y + c.h + 0.5 + lift, 0.55, 18);
+            if (f % 3 == 0) for (int side = -1; side <= 1; side += 2)
+                c.still(ParticleTypes.END_ROD, c.x + rx * 2.0 * flap * side, c.cy + lift + 0.7, c.z + rz * 2.0 * flap * side);
         });
         c.at(25, () -> {
             c.sphere(ParticleTypes.END_ROD, c.cy + 1.5, 45, 0.2);
@@ -351,16 +376,19 @@ public final class KillEffects {
         c.snd(SoundEvents.CHERRY_LEAVES_BREAK, 1.4f, 1.0f);
         c.anim(0, 24, f -> {
             double a = f * 0.45, r = 0.4 + f * 0.08;
-            for (int s = 0; s < 4; s++) {
-                double b = a + TAU * s / 4;
+            for (int s = 0; s < 6; s++) {
+                double b = a + TAU * s / 6;
                 double px = c.x + Math.cos(b) * r, pz = c.z + Math.sin(b) * r, py = c.y + 0.2 + f * 0.1;
-                c.still(dust(0xFF8FB8, 1.4f), px, py, pz);
+                c.still(dust(0xFF8FB8, 3f), px, py, pz);
+                c.still(dust(0xFFD1E0, 2f), px, py + 0.25, pz);
                 c.p(ParticleTypes.CHERRY_LEAVES, px, py + 0.4, pz, 0, 0, 0);
             }
         });
         c.at(24, () -> {
             c.cloud(ParticleTypes.CHERRY_LEAVES, c.y + 3, 70, 1.0, 0);
-            c.cloud(ParticleTypes.HEART, c.y + 2.4, 8, 0.5, 0.02);
+            c.cloud(ParticleTypes.HEART, c.y + 2.4, 18, 0.8, 0.02);
+            c.sphere(dust(0xFF8FB8, 3f), c.y + 2.6, 80, 1.5);
+            c.sphere(ParticleTypes.END_ROD, c.y + 2.6, 30, 0.18);
             c.snd(SoundEvents.PLAYER_LEVELUP, 0.6f, 1.6f);
         });
     }
@@ -372,8 +400,182 @@ public final class KillEffects {
                 double a = R.nextDouble() * TAU, s = 0.05 + R.nextDouble() * 0.2;
                 c.p(ParticleTypes.TOTEM_OF_UNDYING, c.x, c.cy, c.z, Math.cos(a) * s, 0.4 + R.nextDouble() * 0.3, Math.sin(a) * s);
             }
-            c.cloud(dust(0xFFC83D, 1.3f), c.y + 2.8 - f * 0.15, 8, 0.7, 0);
+            c.cloud(dust(0xFFD21F, 3f), c.y + 2.8 - f * 0.15, 18, 0.9, 0);
+            c.sphere(ParticleTypes.WAX_ON, c.cy, 14, 1.4);
+            c.cloud(ParticleTypes.END_ROD, c.y + 1.5 + f * 0.12, 2, 0.6, 0.03);
             if (f % 3 == 0) c.snd(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.7f, 0.8f + f * 0.07f);
+        });
+    }
+
+    private static void meteor(Ctx c) {
+        c.snd(SoundEvents.FIRECHARGE_USE, 1.0f, 0.5f);
+        c.anim(0, 16, f -> {
+            double t = 1 - f / 15.0, px = c.x + t * 4, py = c.cy + t * 6;
+            for (int i = 0, k = c.n(14); i < k; i++)
+                c.still(dust(i % 2 == 0 ? 0x5A2A12 : 0xFF5A1F, 3.5f),
+                        px + R.nextGaussian() * 0.18, py + R.nextGaussian() * 0.18, c.z + R.nextGaussian() * 0.18);
+            for (int i = 0, k = c.n(8); i < k; i++)
+                c.p(ParticleTypes.FLAME, px + R.nextGaussian() * 0.2, py + R.nextGaussian() * 0.2, c.z + R.nextGaussian() * 0.2, 0.06, 0.09, 0);
+            c.circle(dust(0xFF2A00, 1.5f), c.y + 0.1, 1.4, 14);
+        });
+        c.at(16, () -> {
+            c.flash(0xFFB15A);
+            c.still(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 0.3, c.z);
+            c.sphere(ParticleTypes.LAVA, c.y + 0.4, 50, 0.4);
+            c.wave(ParticleTypes.FLAME, c.y + 0.15, 70, 0.55);
+            c.wave(ParticleTypes.CAMPFIRE_COSY_SMOKE, c.y + 0.2, 24, 0.14);
+            c.snd(SoundEvents.GENERIC_EXPLODE, 1.4f, 0.7f);
+        });
+    }
+
+    private static void ufo(Ctx c) {
+        c.snd(SoundEvents.BEACON_ACTIVATE, 1.0f, 1.6f);
+        c.anim(0, 34, f -> {
+            double sy = c.y + 4.3;
+            if (f % 2 == 0) {
+                c.circle(dust(0xB8C2D6, 2.2f), sy, 1.7, 30);
+                c.circle(dust(0x8A94A8, 2.2f), sy + 0.3, 1.0, 18);
+                c.circle(dust(0x7DF9E6, 2f), sy + 0.7, 0.45, 10);
+                for (int i = 0; i < 6; i++) {
+                    double a = TAU * i / 6 + f * 0.25;
+                    c.still(ParticleTypes.END_ROD, c.x + Math.cos(a) * 1.7, sy - 0.1, c.z + Math.sin(a) * 1.7);
+                }
+                for (int k = 0; k < 6; k++) c.circle(dust(0x58FF8A, 1.2f), c.y + 0.1 + k * 0.7, 1.1 - k * 0.1, 12);
+            }
+            double py = c.y + 0.2 + f * 0.11;
+            c.cloud(dust(0xEFFFF4, 2f), py, 8, 0.2, 0);
+        });
+        c.at(35, () -> {
+            c.flash(0x58FF8A);
+            c.sphere(ParticleTypes.END_ROD, c.y + 4.3, 70, 0.5);
+            c.snd(SoundEvents.ENDERMAN_TELEPORT, 1.2f, 1.4f);
+        });
+    }
+
+    private static final String[] SKULL = {
+            "   #######   ",
+            " ########### ",
+            "#############",
+            "#############",
+            "##ooo###ooo##",
+            "##ooo###ooo##",
+            "#############",
+            " ##### ##### ",
+            "  #########  ",
+            "  # # # # #  ",
+            "  # # # # #  "};
+
+    private static void skull(Ctx c) {
+        c.snd(SoundEvents.WITHER_BREAK_BLOCK, 0.8f, 0.6f);
+        c.anim(0, 30, f -> {
+            if (f % 3 != 0) return;
+            c.art(SKULL, c.y + 0.6 + Math.min(f, 18) * 0.08, 0.2,
+                    ch -> ch == 'o' ? dust(0xFF1A1A, 2f) : dust(0xF1F5F9, 1.6f), 0);
+        });
+        c.at(32, () -> {
+            c.sphere(ParticleTypes.SOUL, c.y + 3, 50, 0.25);
+            c.sphere(ParticleTypes.LARGE_SMOKE, c.y + 3, 40, 0.15);
+            c.snd(SoundEvents.ENDER_DRAGON_GROWL, 0.6f, 1.4f);
+        });
+    }
+
+    private static final String[] HEART_ART = {
+            "  ###   ###  ",
+            " ##### ##### ",
+            "#############",
+            "#############",
+            "#############",
+            " ########### ",
+            "  #########  ",
+            "   #######   ",
+            "    #####    ",
+            "     ###     ",
+            "      #      "};
+
+    private static void heartbreak(Ctx c) {
+        c.snd(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, 1.4f);
+        c.anim(0, 34, f -> {
+            if (f % 3 != 0) return;
+            double shift = f < 18 ? 0 : (f - 18) * 0.07;
+            c.art(HEART_ART, c.y + 1.0 - (f < 24 ? 0 : (f - 24) * 0.06), 0.2, ch -> dust(0xFF2458, 1.8f), shift);
+        });
+        c.at(18, () -> {
+            c.snd(SoundEvents.GLASS_BREAK, 1.2f, 0.7f);
+            c.cloud(ParticleTypes.HEART, c.y + 2.6, 14, 0.5, 0.03);
+        });
+    }
+
+    private static final String[] GRAVE = {
+            "   #####   ",
+            " ######### ",
+            "###########",
+            "#### o ####",
+            "## ooooo ##",
+            "#### o ####",
+            "#### o ####",
+            "###########",
+            "###########"};
+
+    private static void tombstone(Ctx c) {
+        c.snd(SoundEvents.BELL_BLOCK, 1.2f, 0.6f);
+        c.sphere(ParticleTypes.POOF, c.y + 0.3, 30, 0.2);
+        c.anim(0, 34, f -> {
+            if (f % 3 != 0) return;
+            c.art(GRAVE, c.y + 0.15, 0.2 * Math.min(1, 0.3 + f / 12.0),
+                    ch -> ch == 'o' ? dust(0x1F2430, 2f) : dust(0xA8B0BE, 1.8f), 0);
+        });
+        c.anim(8, 26, f -> {
+            double a = f * 0.4;
+            c.p(ParticleTypes.SOUL, c.x + Math.cos(a) * 1.3, c.y + 0.2, c.z + Math.sin(a) * 1.3, 0, 0.08, 0);
+            c.cloud(ParticleTypes.SOUL_FIRE_FLAME, c.y + 0.15, 2, 0.6, 0.01);
+        });
+    }
+
+    private static final int[] RAINBOW = {0xFF3030, 0xFF9A1F, 0xFFE81F, 0x37E05A, 0x2FA8FF, 0x9B5CFF};
+
+    private static void rainbow(Ctx c) {
+        c.snd(SoundEvents.PLAYER_LEVELUP, 0.9f, 1.3f);
+        c.anim(0, 34, f -> {
+            double yaw = Math.toRadians(Minecraft.getInstance().player.getYRot());
+            double rx = Math.cos(yaw), rz = Math.sin(yaw);
+            double reach = Math.PI * Math.min(1, f / 14.0);
+            if (f % 2 == 0) for (int band = 0; band < RAINBOW.length; band++) {
+                double r = 2.8 - band * 0.22;
+                for (int i = 0, k = c.n(28); i <= k; i++) {
+                    double a = Math.PI - reach * i / k;
+                    c.still(dust(RAINBOW[band], 1.8f), c.x + rx * Math.cos(a) * r, c.y + 0.2 + Math.sin(a) * r, c.z + rz * Math.cos(a) * r);
+                }
+            }
+            if (f % 4 == 0) c.cloud(ParticleTypes.END_ROD, c.y + 3.2, 3, 0.9, 0.01);
+        });
+    }
+
+    private static void rocket(Ctx c) {
+        c.snd(SoundEvents.FIREWORK_ROCKET_BLAST, 1.0f, 0.6f);
+        c.anim(0, 18, f -> {
+            double py = c.y + 0.2 + f * f * 0.017;
+            c.cloud(dust(0xF1F5F9, 2.5f), py + 0.4, 8, 0.15, 0);
+            for (int i = 0, k = c.n(10); i < k; i++)
+                c.p(ParticleTypes.FLAME, c.x + R.nextGaussian() * 0.12, py, c.z + R.nextGaussian() * 0.12, R.nextGaussian() * 0.03, -0.18, R.nextGaussian() * 0.03);
+            c.cloud(ParticleTypes.CAMPFIRE_COSY_SMOKE, py - 0.5, 2, 0.15, -0.02);
+        });
+        c.at(19, () -> {
+            c.flash(0x3DF2FF);
+            c.firework(0, 5.5, 0, FireworkExplosion.Shape.LARGE_BALL, 0xFF9A2E, 0x3DF2FF);
+        });
+    }
+
+    private static void disintegrate(Ctx c) {
+        c.snd(SoundEvents.SCULK_SHRIEKER_SHRIEK, 0.5f, 0.6f);
+        c.anim(0, 30, f -> {
+            double cut = c.y + c.h * (1 - f / 29.0);
+            // what is left of the body, then the piece turning to ash at the top edge
+            if (f % 2 == 0) for (double py = c.y + 0.1; py < cut; py += 0.18)
+                c.cloud(dust(0x6B7280, 2f), py, 3, 0.15, 0);
+            c.circle(dust(0xFF7A1A, 2f), cut, 0.4, 14);
+            for (int i = 0, k = c.n(14); i < k; i++)
+                c.p(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.POOF, c.x + R.nextGaussian() * 0.25, cut, c.z + R.nextGaussian() * 0.25,
+                        0.08 + R.nextDouble() * 0.12, 0.02 + R.nextDouble() * 0.08, R.nextGaussian() * 0.03);
         });
     }
 }

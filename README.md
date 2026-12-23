@@ -2,7 +2,7 @@
 
 When you kill a player or mob, an animated kill effect plays on them.
 
-- 12 animated effects plus Random: Nuke, Thunder, Black Hole, Fireworks, Soul Ascend, Fire Tornado, Ice Shatter, Sonic Boom, Blood Burst, Angel, Sakura, Jackpot
+- 20 animated effects plus Random: Nuke, Thunder, Black Hole, Fireworks, Soul Ascend, Fire Tornado, Ice Shatter, Sonic Boom, Blood Burst, Angel, Sakura, Jackpot, Meteor, UFO, Skull, Heartbreak, Tombstone, Rainbow, Rocket, Disintegrate
 - Side preview (left, right or off), tabs on left, right or top, or the Classic layout
 - Menu size 50-100%, effect speed 50-200%, performance mode
 - Press **J** to open the menu. Change the key in the mod's own Settings tab.
