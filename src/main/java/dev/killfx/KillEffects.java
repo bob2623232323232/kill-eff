@@ -467,10 +467,10 @@ public final class KillEffects {
 
     private static void skull(Ctx c) {
         c.snd(SoundEvents.WITHER_BREAK_BLOCK, 0.8f, 0.6f);
+        // held still and drawn with small dots, so the face stays sharp
         c.anim(0, 30, f -> {
-            if (f % 3 != 0) return;
-            c.art(SKULL, c.y + 0.6 + Math.min(f, 18) * 0.08, 0.2,
-                    ch -> ch == 'o' ? dust(0xFF1A1A, 2f) : dust(0xF1F5F9, 1.6f), 0);
+            if (f % 5 != 0) return;
+            c.art(SKULL, c.y + 1.2, 0.27, ch -> ch == 'o' ? dust(0xFF1A1A, 1.3f) : dust(0xF8FAFC, 0.8f), 0);
         });
         c.at(32, () -> {
             c.sphere(ParticleTypes.SOUL, c.y + 3, 50, 0.25);
@@ -520,9 +520,8 @@ public final class KillEffects {
         c.snd(SoundEvents.BELL_BLOCK, 1.2f, 0.6f);
         c.sphere(ParticleTypes.POOF, c.y + 0.3, 30, 0.2);
         c.anim(0, 34, f -> {
-            if (f % 3 != 0) return;
-            c.art(GRAVE, c.y + 0.15, 0.2 * Math.min(1, 0.3 + f / 12.0),
-                    ch -> ch == 'o' ? dust(0x1F2430, 2f) : dust(0xA8B0BE, 1.8f), 0);
+            if (f % 5 != 0) return;
+            c.art(GRAVE, c.y + 0.15, 0.27, ch -> ch == 'o' ? dust(0x111111, 1.3f) : dust(0xC3CAD6, 0.8f), 0);
         });
         c.anim(8, 26, f -> {
             double a = f * 0.4;
