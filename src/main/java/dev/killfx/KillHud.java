@@ -12,6 +12,7 @@ public final class KillHud {
     private static String name = "";
     private static int streak = 1;
     private static long start = 0;
+    private static int flashColor = Theme.ACCENT;
 
     private KillHud() {}
 
@@ -19,6 +20,7 @@ public final class KillHud {
         name = n;
         streak = s;
         start = System.currentTimeMillis();
+        flashColor = KillEffects.def(Config.effect).c1();
     }
 
     private static String title(int s) {
@@ -42,13 +44,12 @@ public final class KillHud {
         if (el > LIFE_MS) return;
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
-        Theme th = Theme.byId(Config.theme);
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
         float t = el / 1000f;
 
         if (Config.flash && t < 0.35f) {
-            g.fill(0, 0, sw, sh, a(th.accent(), 0.28f * (1f - t / 0.35f)));
+            g.fill(0, 0, sw, sh, a(flashColor, 0.28f * (1f - t / 0.35f)));
         }
         if (!Config.popup) return;
 
@@ -71,20 +72,20 @@ public final class KillHud {
         int y = (int) (sh * 0.16f - slide);
 
         // glow, border, body (same look as the Kill FX panel)
-        for (int i = 4; i >= 1; i--) round(g, x - i, y - i, w + 2 * i, h + 2 * i, a(th.accent(), alpha * 0.10f / i * 2));
-        round(g, x, y, w, h, a(th.accent(), alpha * 0.9f));
-        round(g, x + 1, y + 1, w - 2, h - 2, a(th.bg(), alpha * 0.94f));
-        g.fill(x + 6, y + 6, x + 8, y + h - 6, a(th.accent2(), alpha));
+        for (int i = 4; i >= 1; i--) round(g, x - i, y - i, w + 2 * i, h + 2 * i, a(Theme.ACCENT, alpha * 0.10f / i * 2));
+        round(g, x, y, w, h, a(Theme.ACCENT, alpha * 0.9f));
+        round(g, x + 1, y + 1, w - 2, h - 2, a(Theme.BG, alpha * 0.94f));
+        g.fill(x + 6, y + 6, x + 8, y + h - 6, a(Theme.ACCENT2, alpha));
 
         Component bold = Component.literal(top).withStyle(ChatFormatting.BOLD);
-        g.drawString(font, bold, x + (w - font.width(top)) / 2 + 4, y + 8, a(th.accent2(), alpha), false);
+        g.drawString(font, bold, x + (w - font.width(top)) / 2 + 4, y + 8, a(Theme.ACCENT2, alpha), false);
         g.drawString(font, sub, x + (w - font.width(sub)) / 2 + 4, y + 21, a(0xF5E8DD, alpha), false);
 
         // sweep line along the top edge
         int seg = 50, sx = x + (int) ((t * 90) % (w + seg)) - seg;
         for (int i = 0; i < seg; i += 2) {
             int xx = sx + i;
-            if (xx > x + 2 && xx < x + w - 2) g.fill(xx, y + 1, xx + 2, y + 2, a(th.accent2(), alpha * (i / (float) seg)));
+            if (xx > x + 2 && xx < x + w - 2) g.fill(xx, y + 1, xx + 2, y + 2, a(Theme.ACCENT2, alpha * (i / (float) seg)));
         }
         g.pose().popMatrix();
     }

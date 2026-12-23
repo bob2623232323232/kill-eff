@@ -21,7 +21,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 /**
- * Kill FX panel. Same look as the Sixbell Studios panel: glowing rounded border, animated theme backdrop, icon rail.
+ * Kill FX panel. Same look as the Sixbell Studios panel: glowing rounded border, animated backdrop, icon rail.
  * Everything is drawn by hand; clickable areas ("zones") are registered while drawing and hit-tested on click.
  */
 public class KillScreen extends Screen {
@@ -29,7 +29,7 @@ public class KillScreen extends Screen {
     /** Hard coded credit. AUTHOR must be the exact Minecraft username for the head to load. */
     private static final String AUTHOR = "sixbell";
     private static final ResolvableProfile AUTHOR_PROFILE = ResolvableProfile.createUnresolved(AUTHOR);
-    private static final String[] TABS = {"Effects", "Custom", "Settings", "Themes"};
+    private static final String[] TABS = {"Effects", "Settings"};
 
     private record Zone(int x, int y, int w, int h, Runnable run) {}
 
@@ -52,12 +52,11 @@ public class KillScreen extends Screen {
     private float scale = 1f;
     private boolean binding = false;
     private int vw, vh, clipT = -10000, clipB = 10000, prevX, prevW;
-    private float time = 0, dt = 0.016f, openT = 0, themeScroll = 0;
+    private float time = 0, dt = 0.016f, openT = 0;
     /** First visible row of the effects grid (2 rows are shown at a time). */
     private int effRow = 0;
     private long lastNanos = System.nanoTime();
-    private int cAccent, cAccent2, cBg, cCard, cLine;
-    private boolean colorsInit = false;
+    private final int cAccent = Theme.ACCENT, cAccent2 = Theme.ACCENT2, cBg = Theme.BG, cCard = Theme.CARD, cLine = Theme.LINE;
     private int mx, my;
     private String status = "";
     private String tip = null;
@@ -161,22 +160,12 @@ public class KillScreen extends Screen {
                 g.fill(x + 2, y + 10, x + 4, y + 12, c);
                 g.fill(x + 10, y + 10, x + 12, y + 12, c);
             }
-            case 1 -> {
-                g.fill(x + 6, y + 1, x + 8, y + 13, c);
-                g.fill(x + 1, y + 6, x + 13, y + 8, c);
-            }
-            case 2 -> {
+            default -> {
                 int[] kx = {8, 3, 9};
                 for (int r = 0; r < 3; r++) {
                     g.fill(x, y + 2 + r * 5, x + 14, y + 3 + r * 5, c);
                     g.fill(x + kx[r], y + r * 5, x + kx[r] + 3, y + 5 + r * 5, c);
                 }
-            }
-            default -> {
-                disc(g, x + 4, y + 4, 3, c);
-                disc(g, x + 10, y + 4, 3, c);
-                disc(g, x + 4, y + 10, 3, c);
-                disc(g, x + 10, y + 10, 3, c);
             }
         }
     }
@@ -240,15 +229,6 @@ public class KillScreen extends Screen {
         time += dt;
         openT = Math.min(1f, openT + dt * 3f);
 
-        Theme th = Theme.byId(Config.theme);
-        if (!colorsInit) { cAccent = th.accent(); cAccent2 = th.accent2(); cBg = th.bg(); cCard = th.card(); cLine = th.line(); colorsInit = true; }
-        float k = Math.min(1f, dt * 6f);
-        cAccent = mix(cAccent, th.accent(), k);
-        cAccent2 = mix(cAccent2, th.accent2(), k);
-        cBg = mix(cBg, th.bg(), k);
-        cCard = mix(cCard, th.card(), k);
-        cLine = mix(cLine, th.line(), k);
-
         live = zones;
         zones = new ArrayList<>();
         tip = null;
@@ -282,8 +262,7 @@ public class KillScreen extends Screen {
 
         g.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1);
         if (Config.anim && !Config.lowPerf) {
-            fx.update(dt, th, pw, ph, 1);
-            fx.draw(g, this.font, th, px, py, pw, ph);
+            fx.draw(g, dt, px, py, pw, ph);
         }
         int seg = 90, sx = px + (int) ((time * 70) % (pw + seg)) - seg;
         for (int i = 0; i < seg; i += 2) {
@@ -302,9 +281,7 @@ public class KillScreen extends Screen {
         clipB = bottom + 2;
         switch (tab) {
             case 0 -> drawEffects(g);
-            case 1 -> drawCustom(g);
-            case 2 -> drawSettings(g);
-            default -> drawThemes(g);
+            default -> drawSettings(g);
         }
         g.disableScissor();
         clipT = -10000;
@@ -334,7 +311,7 @@ public class KillScreen extends Screen {
             int w = 34, h = pos == 2 ? 24 : 30;
             int x = pos == 0 ? px + 8 : pos == 1 ? px + pw - 42 : px + 8 + i * 38;
             int y = pos == 2 ? py + 36 : py + 40 + i * 34;
-            boolean hv = zone(x, y, w, h, () -> { tab = idx; themeScroll = 0; setRow = 0; effRow = 0; });
+            boolean hv = zone(x, y, w, h, () -> { tab = idx; setRow = 0; effRow = 0; });
             float sel = ease("tabsel" + i, tab == i ? 1 : 0, 14);
             float hh = ease("tabhov" + i, hv ? 1 : 0, 16);
             if (sel > 0.02f || hh > 0.02f) round(g, x, y, w, h, alpha(cAccent, Math.max(0.95f * sel, 0.14f * hh)));
@@ -391,28 +368,23 @@ public class KillScreen extends Screen {
         g.enableScissor(prevX + 2, top + 18, prevX + prevW - 2, bottom - 16);
         float tick = (time * 20f * Config.speed / 100f) % 40f;
         float r = prevW * 0.4f;
-        for (int n = 0; n < d.layers().length; n++) {
-            KillEffects.Layer ly = d.layers()[n];
-            float age = (tick - ly.delay()) / 18f;
+        for (int n = 0; n < 2; n++) {
+            float age = (tick - n * 6) / 18f;
             if (age < 0 || age > 1) continue;
             int color = alpha(n % 2 == 0 ? d.c1() : d.c2(), 1 - age * age);
-            int count = Math.min(24, ly.count());
+            int count = 24;
             for (int i = 0; i < count; i++) {
                 float f = i / (float) count;
                 float a = f * 6.2832f, seed = (i * 0.618f + n * 0.37f) % 1f;
                 float reach = r * age * (0.5f + 0.5f * seed);
                 float x = mid, y = body;
-                switch (ly.shape()) {
-                    case KillEffects.RING -> { x += (float) Math.cos(a) * r * age; y += (float) Math.sin(a) * r * age * 0.35f; }
-                    case KillEffects.RISE, KillEffects.COLUMN -> { x += (seed - 0.5f) * 24; y = feet - f * 30 - age * 40; }
-                    case KillEffects.BOLT -> { x += (seed - 0.5f) * 8; y = top + 20 + (body - top - 20) * Math.min(1, age + f * 0.5f); }
-                    case KillEffects.SPIRAL, KillEffects.HELIX -> { float s = a * 3 + age * 5; x += (float) Math.cos(s) * 18; y = feet - f * 52 - age * 10; }
-                    case KillEffects.IMPLODE -> { x += (float) Math.cos(a) * r * (1 - age); y += (float) Math.sin(a) * r * (1 - age); }
-                    case KillEffects.FOUNTAIN -> { x += (seed - 0.5f) * r * 1.6f * age; y = feet - 100 * age + 80 * age * age - f * 6; }
-                    case KillEffects.DOME -> { x += (float) Math.cos(f * 3.1416f) * r * age; y = feet - (float) Math.sin(f * 3.1416f) * r * age; }
-                    case KillEffects.STAR -> { float s = (i % 5) * 1.2566f; float q = r * age * (0.3f + f * 0.7f); x += (float) Math.cos(s) * q; y += (float) Math.sin(s) * q; }
-                    case KillEffects.CROWN -> { x += (float) Math.cos(a) * 14; y = feet - 38 + (float) Math.sin(a) * 4 - (i % 4 == 0 ? 6 : 0) - age * 8; }
-                    case KillEffects.POINT -> { x += (seed - 0.5f) * 14; y += ((f * 7) % 1f - 0.5f) * 14; }
+                switch (d.sketch()) {
+                    case RING -> { x += (float) Math.cos(a) * r * age; y += (float) Math.sin(a) * r * age * 0.35f; }
+                    case RISE -> { x += (seed - 0.5f) * 24; y = feet - f * 30 - age * 40; }
+                    case BOLT -> { x += (seed - 0.5f) * 8; y = top + 20 + (body - top - 20) * Math.min(1, age + f * 0.5f); }
+                    case SPIRAL -> { float q = a * 3 + age * 5; x += (float) Math.cos(q) * 18; y = feet - f * 52 - age * 10; }
+                    case IMPLODE -> { x += (float) Math.cos(a) * r * (1 - age); y += (float) Math.sin(a) * r * (1 - age); }
+                    case FOUNTAIN -> { x += (seed - 0.5f) * r * 1.6f * age; y = feet - 100 * age + 80 * age * age - f * 6; }
                     default -> { x += (float) Math.cos(a + seed) * reach; y += (float) Math.sin(a + seed) * reach; }
                 }
                 g.fill((int) x, (int) y, (int) x + 2, (int) y + 2, color);
@@ -450,7 +422,7 @@ public class KillScreen extends Screen {
 
     private int effCols() { return cw >= 380 ? 5 : 4; }
 
-    private int effRows() { return (KillEffects.CUSTOM_BASE + effCols() - 1) / effCols(); }
+    private int effRows() { return (KillEffects.TOTAL + effCols() - 1) / effCols(); }
 
     /** Card height: as tall as fits while still showing every row at once (34 to 62). */
     private int effCardH() {
@@ -475,7 +447,7 @@ public class KillScreen extends Screen {
         int chh = effCardH();
         boolean small = chh < 52;
         effRow = Math.max(0, Math.min(effRowMax(), effRow));
-        int first = effRow * cols, last = Math.min(KillEffects.CUSTOM_BASE, first + effVis() * cols);
+        int first = effRow * cols, last = Math.min(KillEffects.TOTAL, first + effVis() * cols);
         for (int i = first; i < last; i++) {
             final int idx = i;
             KillEffects.Def d = KillEffects.def(i);
@@ -530,104 +502,6 @@ public class KillScreen extends Screen {
     }
 
 
-    // ---------------- custom effects ----------------
-    private int editIdx = 0;
-
-    private void stepper(GuiGraphics g, int x, int by, int w, String value, Runnable prev, Runnable next) {
-        for (int side = 0; side < 2; side++) {
-            int bx = side == 0 ? x : x + w - 20;
-            boolean hv = zone(bx, by, 20, 20, side == 0 ? prev : next);
-            float hh = ease("st" + x + "," + by + "," + side, hv ? 1 : 0, 16);
-            round(g, bx, by, 20, 20, mix(cLine, cAccent, 0.9f * hh));
-            round(g, bx + 1, by + 1, 18, 18, mix(mix(cCard, cBg, 0.25f), cAccent, 0.3f * hh));
-            center(g, side == 0 ? "<" : ">", bx, 20, by + 6, TEXT);
-        }
-        round(g, x + 22, by, w - 44, 20, cLine);
-        round(g, x + 23, by + 1, w - 46, 18, mix(cCard, cBg, 0.2f));
-        center(g, fit(value, w - 50), x + 22, w - 44, by + 6, cAccent2);
-    }
-
-    private static int wrap(int v, int lo, int hi) {
-        return v > hi ? lo : v < lo ? hi : v;
-    }
-
-    private void drawCustom(GuiGraphics g) {
-        List<Custom> list = Config.customs;
-        if (editIdx >= list.size()) editIdx = list.size() - 1;
-        if (editIdx < 0) editIdx = 0;
-
-        text(g, "My effects", cx, top + 3, TEXT);
-        // + New / Delete
-        int nw = 52, dw = 52;
-        int dx = cx + cw - dw, nx = dx - 6 - nw;
-        boolean canNew = list.size() < Custom.MAX;
-        boolean hn = zone(nx, top, nw, 16, () -> {
-            if (list.size() >= Custom.MAX) return;
-            list.add(new Custom());
-            editIdx = list.size() - 1;
-            Config.effect = KillEffects.CUSTOM_BASE + editIdx;
-            Config.save();
-            status = "Made a new custom effect";
-        });
-        boolean hd = zone(dx, top, dw, 16, () -> {
-            if (list.isEmpty()) return;
-            list.remove(editIdx);
-            if (Config.themeBase > editIdx) Config.themeBase--;
-            if (list.isEmpty() && Config.theme.equals("custom")) Config.theme = "void";
-            if (Config.effect >= KillEffects.CUSTOM_BASE) Config.effect = list.isEmpty() ? 0 : KillEffects.CUSTOM_BASE + Math.min(editIdx, list.size() - 1);
-            Config.save();
-            status = "Deleted";
-        });
-        round(g, nx, top, nw, 16, mix(cLine, cAccent, hn && canNew ? 0.9f : 0.3f));
-        round(g, nx + 1, top + 1, nw - 2, 14, mix(mix(cCard, cBg, 0.25f), cAccent, hn && canNew ? 0.4f : 0.1f));
-        center(g, "+ New", nx, nw, top + 4, canNew ? TEXT : muted());
-        round(g, dx, top, dw, 16, mix(cLine, 0xFFE0564F, hd && !list.isEmpty() ? 0.9f : 0.3f));
-        round(g, dx + 1, top + 1, dw - 2, 14, mix(mix(cCard, cBg, 0.25f), 0xFFE0564F, hd && !list.isEmpty() ? 0.3f : 0.05f));
-        center(g, "Delete", dx, dw, top + 4, list.isEmpty() ? muted() : TEXT);
-
-        if (list.isEmpty()) {
-            text(g, "No custom effects yet.", cx, top + 30, muted());
-            text(g, "Press + New to make one: pick particles, a shape, an amount and a sound.", cx, top + 44, muted());
-            return;
-        }
-
-        String[] nums = new String[list.size()];
-        for (int i = 0; i < nums.length; i++) nums[i] = String.valueOf(i + 1);
-        int chipsW = Math.min(cw, 34 * nums.length);
-        int sel = Config.effect >= KillEffects.CUSTOM_BASE ? Config.effect - KillEffects.CUSTOM_BASE : -1;
-        chips(g, cx, top + 20, chipsW, 18, nums, editIdx, v -> {
-            editIdx = v;
-            Config.effect = KillEffects.CUSTOM_BASE + v;
-            Config.save();
-        });
-        Custom u = list.get(editIdx);
-        boolean active = sel == editIdx;
-        bold(g, u.name(), cx, top + 44, cAccent2);
-        text(g, active ? "(selected for kills)" : "(press its number to use it)", cx + this.font.width(u.name()) + 14, top + 44, muted());
-
-        int colw = (cw - 10) / 2;
-        int x0 = cx, x1 = cx + colw + 10, y0 = top + 56, rowH = Math.max(26, Math.min(36, (bottom - y0) / 5));
-        int np = Custom.PNAMES.length - 1;
-        picker(g, x0, y0, colw, "Particle A", Custom.PNAMES, u.a, 1, v -> u.a = v);
-        picker(g, x1, y0, colw, "Particle B", Custom.PNAMES, u.b, 0, v -> u.b = v);
-        picker(g, x0, y0 + rowH, colw, "Particle C", Custom.PNAMES, u.c, 0, v -> u.c = v);
-        picker(g, x1, y0 + rowH, colw, "Shape", Custom.SHAPES, u.shape, 0, v -> u.shape = v);
-        picker(g, x0, y0 + rowH * 2, colw, "Amount", Custom.AMOUNTS, u.amount, 0, v -> u.amount = v);
-        picker(g, x1, y0 + rowH * 2, colw, "Speed", Custom.SPEEDS, u.speed, 0, v -> u.speed = v);
-        picker(g, x0, y0 + rowH * 3, colw, "Waves", new String[]{"0", "1", "2", "3"}, u.waves, 1, v -> u.waves = v);
-        picker(g, x1, y0 + rowH * 3, colw, "Sound", Custom.SNAMES, u.sound, 0, v -> u.sound = v);
-        picker(g, x0, y0 + rowH * 4, colw, "Sound pitch", Custom.PITCHES, u.pitch, 0, v -> u.pitch = v);
-    }
-
-    /** One-line "label < value >" row. */
-    private void picker(GuiGraphics g, int x, int y, int w, String label, String[] names, int value, int min, IntConsumer set) {
-        int lw = Math.min(64, w / 3);
-        text(g, fit(label, lw - 2), x, y + 6, TEXT);
-        stepper(g, x + lw, y, w - lw, names[value],
-                () -> { set.accept(wrap(value - 1, min, names.length - 1)); Config.save(); },
-                () -> { set.accept(wrap(value + 1, min, names.length - 1)); Config.save(); });
-    }
-
     private int setRows() { return (opts().size() + 2) / 2; }
 
     private int setMax() { return Math.max(0, setRows() - (bottom - top) / 36); }
@@ -659,58 +533,6 @@ public class KillScreen extends Screen {
         }
     }
 
-    private static final int TH_H = 40, TH_GAP = 6, TH_COLS = 2;
-
-    private int thW() { return (cw - 6 - TH_GAP * (TH_COLS - 1)) / TH_COLS; }
-
-    private int thMax() {
-        int rows = (Theme.ALL.size() + TH_COLS - 1) / TH_COLS;
-        return Math.max(0, rows * (TH_H + TH_GAP) - (bottom - top));
-    }
-
-    private void drawThemes(GuiGraphics g) {
-        themeScroll = Math.max(0, Math.min(thMax(), themeScroll));
-        int tw = thW();
-        for (int i = 0; i < Theme.ALL.size(); i++) {
-            Theme t = Theme.ALL.get(i);
-            if (t.id().equals("custom")) t = Theme.custom();
-            final Theme pick = t;
-            int x = cx + (i % TH_COLS) * (tw + TH_GAP);
-            int y = top + (i / TH_COLS) * (TH_H + TH_GAP) - Math.round(themeScroll);
-            if (y + TH_H < top || y > bottom) continue;
-            boolean sel = t.id().equalsIgnoreCase(Config.theme);
-            int zy = Math.max(y, top), zh = Math.min(y + TH_H, bottom) - zy;
-            boolean hv = zone(x, zy, tw, zh, () -> {
-                if (pick.id().equals("custom")) {
-                    if (!Theme.unlocked()) { status = "Make a custom effect first"; return; }
-                    // built from the selected custom effect, or the one open in the Custom tab
-                    Config.themeBase = Config.effect >= KillEffects.CUSTOM_BASE ? Config.effect - KillEffects.CUSTOM_BASE : editIdx;
-                    Config.effect = 0;
-                }
-                Config.theme = pick.id();
-                Config.save();
-                status = "Theme: " + pick.name();
-            });
-            float hs = ease("th" + i, sel ? 1 : 0, 12);
-            float hh = ease("thh" + i, hv ? 1 : 0, 16);
-            round(g, x, y, tw, TH_H, mix(t.line(), t.accent(), 0.95f * hs + 0.4f * hh));
-            round(g, x + 1, y + 1, tw - 2, TH_H - 2, t.card());
-            disc(g, x + 12, y + 13, 5, t.accent());
-            disc(g, x + 12, y + 13, 2, t.accent2());
-            g.fill(x + 22, y + 9, x + 24, y + 17, t.line());
-            text(g, fit(t.name(), tw - 32), x + 28, y + 9, TEXT);
-            text(g, fit(t.sub(), tw - 10), x + 6, y + 24, mix(TEXT, t.card(), 0.55f));
-        }
-        int max = thMax();
-        if (max > 0) {
-            int trackH = bottom - top;
-            int barH = Math.max(14, trackH * trackH / (trackH + max));
-            int by = top + Math.round((trackH - barH) * (themeScroll / max));
-            g.fill(cx + cw - 3, top, cx + cw - 1, bottom, alpha(cLine, 0.6f));
-            g.fill(cx + cw - 3, by, cx + cw - 1, by + barH, cAccent);
-        }
-    }
-
     // ---------------- input ----------------
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -735,12 +557,8 @@ public class KillScreen extends Screen {
             effRow = Math.max(0, Math.min(effRowMax(), effRow - (int) Math.signum(scrollY)));
             return true;
         }
-        if (tab == 2) {
+        if (tab == 1) {
             setRow = Math.max(0, Math.min(setMax(), setRow - (int) Math.signum(scrollY)));
-            return true;
-        }
-        if (tab == 3) {
-            themeScroll = Math.max(0, Math.min(thMax(), themeScroll - (float) Math.signum(scrollY) * 24f));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

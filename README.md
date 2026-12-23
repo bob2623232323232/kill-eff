@@ -1,9 +1,8 @@
 # Kill FX (Fabric, Minecraft 1.21.11)
 
-When you kill a player or mob, they blow up (or burst into fireworks, lightning, souls and more).
+When you kill a player or mob, an animated kill effect plays on them.
 
-- 11 themes (Void, Ember, Frost, Ocean, Storm, Sakura, Forest, Neon, Royal, Sculk, Warden) plus My Theme, built from your custom effect, each with 25 effects plus Random
-- Custom effects (up to 8): three particles, 13 shapes, amount, speed, up to 3 waves, sound and pitch
+- 12 animated effects plus Random: Nuke, Thunder, Black Hole, Fireworks, Soul Ascend, Fire Tornado, Ice Shatter, Sonic Boom, Blood Burst, Angel, Sakura, Jackpot
 - Side preview (left, right or off), tabs on left, right or top, or the Classic layout
 - Menu size 50-100%, effect speed 50-200%, performance mode
 - Press **J** to open the menu. Change the key in the mod's own Settings tab.
