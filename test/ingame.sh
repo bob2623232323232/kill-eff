@@ -11,7 +11,7 @@ sleep 25
 click 640 296
 click 480 688
 for i in $(seq 90); do grep -q "KILLFX-DEMO start" game.log && break; sleep 2; done
-ffmpeg -loglevel error -f x11grab -framerate 15 -video_size 1280x720 -draw_mouse 0 -i :99 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p shots/demo.mp4 &
+ffmpeg -y -loglevel error -f x11grab -framerate 15 -video_size 1280x720 -draw_mouse 0 -i :99 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p shots/demo.mp4 &
 REC=$!
 for i in $(seq 180); do grep -q "KILLFX-DEMO done" game.log && break; sleep 1; done
 sleep 2
