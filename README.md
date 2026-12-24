@@ -2,9 +2,9 @@
 
 When you kill a player or mob, an animated kill effect plays on them.
 
-- 20 animated effects plus Random: Nuke, Thunder, Black Hole, Fireworks, Soul Ascend, Fire Tornado, Ice Shatter, Sonic Boom, Blood Burst, Angel, Sakura, Jackpot, Meteor, UFO, Skull, Heartbreak, Tombstone, Rainbow, Rocket, Disintegrate
-- Side preview (left, right or off), tabs on left, right or top, or the Classic layout
-- Menu size 50-100%, effect speed 50-200%, performance mode
+- 30 animated effects plus Random: Nuke, Thunder, Black Hole, Fireworks, Soul Ascend, Fire Tornado, Ice Shatter, Sonic Boom, Blood Burst, Angel, Sakura, Jackpot, Meteor, UFO, Skull, Heartbreak, Tombstone, Rainbow, Rocket, Disintegrate, Helix, Blade Storm, Portal, Supernova, Crown, Ghost, Matrix, Galaxy, Excalibur, Prison
+- Menu with category filters, pixel icons, a detail panel and smooth scrolling
+- Menu size 60-100%, effect speed 50-200%, performance mode
 - Press **J** to open the menu. Change the key in the mod's own Settings tab.
 
 How a kill counts: the killing damage must be your melee hit or your projectile. TNT, creepers, fall, fire and other players do not count.
