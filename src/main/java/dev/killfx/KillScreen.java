@@ -1,46 +1,48 @@
 package dev.killfx;
 
-import net.minecraft.ChatFormatting;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.component.ResolvableProfile;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 /**
- * Kill FX panel. Same look as the Sixbell Studios panel: glowing rounded border, animated backdrop, icon rail.
+ * Kill FX menu: a card grid with category filters, a detail panel for the picked effect and a settings page.
  * Everything is drawn by hand; clickable areas ("zones") are registered while drawing and hit-tested on click.
  */
 public class KillScreen extends Screen {
-    private static final int TEXT = 0xFFF5E8DD;
+    private static final int TEXT = 0xFFF4F1FF;
+    private static final int MUTED = 0xFF8E88A8;
     /** Hard coded credit. AUTHOR must be the exact Minecraft username for the head to load. */
     private static final String AUTHOR = "sixbell";
     private static final ResolvableProfile AUTHOR_PROFILE = ResolvableProfile.createUnresolved(AUTHOR);
     private static final String[] TABS = {"Effects", "Settings"};
 
+    private static final int[] VOL = {0, 25, 50, 75, 100};
+    private static final int[] SCALE = {60, 70, 80, 90, 100};
+    private static final int[] SPEED = {50, 75, 100, 150, 200};
+    private static final int[] STREAK = {5, 8, 12, 20};
+
     private record Zone(int x, int y, int w, int h, Runnable run) {}
 
-    private record Opt(String label, String[] names, IntSupplier get, IntConsumer set) {}
-
-    private static final int[] VOL = {0, 25, 50, 75, 100};
-    private static final int[] SCALE = {50, 60, 70, 80, 90, 100};
-    private static final int[] SPEED = {50, 75, 100, 150, 200};
-    private static final int[] HEAD = {8, 10, 12, 16, 20};
-    private static final int[] NAME = {60, 75, 100};
-    private static final int[] STREAK = {5, 8, 12, 20};
+    /** One settings row: a switch when names is null, otherwise a segmented picker. A null get marks a heading. */
+    private record Row(String label, String[] names, IntSupplier get, IntConsumer set) {}
 
     private final Screen parent;
     private final FX fx = new FX();
@@ -48,26 +50,26 @@ public class KillScreen extends Screen {
     private List<Zone> zones = new ArrayList<>();
     private List<Zone> live = new ArrayList<>();
 
-    private int tab = 0, setRow = 0;
-    private float scale = 1f;
-    private boolean binding = false;
-    private int vw, vh, clipT = -10000, clipB = 10000, prevX, prevW;
-    private float time = 0, dt = 0.016f, openT = 0;
-    /** First visible row of the effects grid (2 rows are shown at a time). */
-    private int effRow = 0;
-    private long lastNanos = System.nanoTime();
-    private final int cAccent = Theme.ACCENT, cAccent2 = Theme.ACCENT2, cBg = Theme.BG, cCard = Theme.CARD, cLine = Theme.LINE;
-    private int mx, my;
-    private String status = "";
-    private String tip = null;
-    private int tipX, tipY;
+    int tab = 0, cat = 0;
+    /** Where each page wants to be scrolled to, and where it is right now (pixels). */
+    float scrollGoal = 0, scroll = 0;
+    private float setGoal = 0, setScroll = 0;
+    private int scrollMax = 0, setMax = 0;
 
-    // layout
-    private int px, py, pw, ph, cx, cw, top, bottom;
+    private float scale = 1f, time = 0, dt = 0.016f, openT = 0;
+    private long lastNanos = System.nanoTime();
+    private boolean binding = false;
+    private int mx, my, clipT = -10000, clipB = 10000;
+    private int px, py, pw, ph;
 
     public KillScreen(Screen parent) {
         super(Component.literal("Kill FX"));
         this.parent = parent;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
     }
 
     // ---------------- small helpers ----------------
@@ -82,32 +84,25 @@ public class KillScreen extends Screen {
     }
 
     private static void round(GuiGraphics g, int x, int y, int w, int h, int c) {
-        g.fill(x + 2, y, x + w - 2, y + h, c);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, c);
-        g.fill(x, y + 2, x + w, y + h - 2, c);
+        KillHud.round(g, x, y, w, h, c);
     }
 
-    private static void disc(GuiGraphics g, int x, int y, int r, int c) {
-        for (int dy = -r; dy <= r; dy++) {
-            int dx = (int) Math.sqrt(r * r - dy * dy);
-            g.fill(x - dx, y + dy, x + dx + 1, y + dy + 1, c);
-        }
+    /** Filled box with a 1px border. */
+    private static void box(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+        round(g, x, y, w, h, border);
+        round(g, x + 1, y + 1, w - 2, h - 2, fill);
     }
 
+    /** Moves smoothly toward the target; the same speed at any frame rate. */
     private float ease(String key, float target, float speed) {
         float v = eased.getOrDefault(key, target);
-        v += (target - v) * Math.min(1f, dt * speed);
-        if (eased.size() > 600) eased.clear();
+        v += (target - v) * (1f - (float) Math.exp(-dt * speed));
         eased.put(key, v);
         return v;
     }
 
     private void text(GuiGraphics g, String s, int x, int y, int c) {
         g.drawString(this.font, s, x, y, c, false);
-    }
-
-    private void bold(GuiGraphics g, String s, int x, int y, int c) {
-        g.drawString(this.font, Component.literal(s).withStyle(ChatFormatting.BOLD), x, y, c, false);
     }
 
     private void center(GuiGraphics g, String s, int x, int w, int y, int c) {
@@ -120,7 +115,13 @@ public class KillScreen extends Screen {
         return s + "..";
     }
 
-    private int muted() { return mix(TEXT, cBg, 0.5f); }
+    private void big(GuiGraphics g, String s, int x, int y, float size, int c) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(size, size);
+        g.drawString(this.font, Component.literal(s).withStyle(ChatFormatting.BOLD), 0, 0, c, false);
+        g.pose().popMatrix();
+    }
 
     /** Registers a clickable area for the next click and tells whether the mouse is over it right now. */
     private boolean zone(int x, int y, int w, int h, Runnable r) {
@@ -130,89 +131,49 @@ public class KillScreen extends Screen {
         return mx >= x && mx < x + w && my >= y0 && my < y1;
     }
 
-    /** Segmented control. */
-    private void chips(GuiGraphics g, int x, int y, int w, int h, String[] names, int sel, IntConsumer on) {
-        int gap = 2;
-        int cwid = (w - gap * (names.length - 1)) / names.length;
+    private void button(GuiGraphics g, String key, String label, int x, int y, int w, int h, boolean primary, Runnable r) {
+        float hh = ease(key, zone(x, y, w, h, r) ? 1 : 0, 16);
+        int lift = Math.round(hh);
+        if (primary) {
+            box(g, x, y - lift, w, h, mix(Theme.ACCENT, 0xFFFFFFFF, 0.18f * hh), mix(Theme.ACCENT, 0xFFFFFFFF, 0.35f * hh));
+        } else {
+            box(g, x, y - lift, w, h, mix(Theme.CARD, Theme.ACCENT, 0.22f * hh), mix(Theme.LINE, Theme.ACCENT, hh));
+        }
+        center(g, label, x, w, y - lift + (h - 8) / 2, TEXT);
+    }
+
+    /** Segmented picker with a highlight that slides to the chosen part. */
+    private void segments(GuiGraphics g, String key, int x, int y, int w, int h, String[] names, int sel, IntConsumer on) {
+        box(g, x, y, w, h, mix(Theme.BG, Theme.CARD, 0.5f), Theme.LINE);
+        float part = (w - 2) / (float) names.length;
+        float at = ease(key, sel, 18);
+        round(g, x + 1 + Math.round(at * part), y + 1, Math.round(part), h - 2, mix(Theme.CARD, Theme.ACCENT, 0.75f));
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
-            int cxp = x + i * (cwid + gap);
-            boolean hv = zone(cxp, y, cwid, h, () -> on.accept(idx));
-            boolean s = i == sel;
-            float hs = ease("chip" + x + "," + y + "," + i, s ? 1 : 0, 14);
-            float hh = ease("chiph" + x + "," + y + "," + i, hv ? 1 : 0, 16);
-            round(g, cxp, y, cwid, h, mix(mix(cLine, cCard, 0.5f), cAccent, 0.9f * hs + 0.25f * hh));
-            if (hs < 0.95f) round(g, cxp + 1, y + 1, cwid - 2, h - 2, mix(mix(cCard, cBg, 0.25f), mix(cAccent, cBg, 0.55f), hs));
-            center(g, fit(names[i], cwid - 2), cxp, cwid, y + (h - 8) / 2, mix(TEXT, cBg, hs));
+            int sx = x + 1 + Math.round(i * part), sw = Math.round(part);
+            boolean hv = zone(sx, y, sw, h, () -> on.accept(idx));
+            center(g, fit(names[i], sw - 2), sx, sw, y + (h - 8) / 2, i == sel ? TEXT : hv ? mix(MUTED, TEXT, 0.6f) : MUTED);
         }
     }
 
-    private void icon(GuiGraphics g, int i, int x, int y, int c) {
-        switch (i) {
-            case 0 -> {
-                disc(g, x + 7, y + 7, 3, c);
-                g.fill(x + 6, y, x + 8, y + 3, c);
-                g.fill(x + 6, y + 11, x + 8, y + 14, c);
-                g.fill(x, y + 6, x + 3, y + 8, c);
-                g.fill(x + 11, y + 6, x + 14, y + 8, c);
-                g.fill(x + 2, y + 2, x + 4, y + 4, c);
-                g.fill(x + 10, y + 2, x + 12, y + 4, c);
-                g.fill(x + 2, y + 10, x + 4, y + 12, c);
-                g.fill(x + 10, y + 10, x + 12, y + 12, c);
-            }
-            default -> {
-                int[] kx = {8, 3, 9};
-                for (int r = 0; r < 3; r++) {
-                    g.fill(x, y + 2 + r * 5, x + 14, y + 3 + r * 5, c);
-                    g.fill(x + kx[r], y + r * 5, x + kx[r] + 3, y + 5 + r * 5, c);
-                }
+    private void toggleSwitch(GuiGraphics g, String key, int x, int y, boolean on, Runnable r) {
+        boolean hv = zone(x, y, 28, 14, r);
+        float t = ease(key, on ? 1 : 0, 18);
+        box(g, x, y, 28, 14, mix(mix(Theme.BG, Theme.CARD, 0.5f), Theme.ACCENT, t), mix(Theme.LINE, Theme.ACCENT, Math.max(t, hv ? 0.6f : 0)));
+        round(g, x + 2 + Math.round(t * 14), y + 2, 10, 10, mix(MUTED, 0xFFFFFFFF, t));
+    }
+
+    /** 9x9 pixel icon, drawn with cells of the given size. */
+    private void icon(GuiGraphics g, KillEffects.Def d, int x, int y, int cell, float bright) {
+        String[] rows = d.icon();
+        for (int r = 0; r < rows.length; r++) {
+            for (int c = 0; c < rows[r].length(); c++) {
+                char ch = rows[r].charAt(c);
+                if (ch != '#' && ch != 'o') continue;
+                int colour = mix(Theme.CARD, ch == '#' ? d.c1() : d.c2(), bright);
+                g.fill(x + c * cell, y + r * cell, x + (c + 1) * cell, y + (r + 1) * cell, colour);
             }
         }
-    }
-
-    // ---------------- settings data ----------------
-    private static int closest(int[] vals, int v) {
-        int best = 0;
-        for (int i = 0; i < vals.length; i++) if (Math.abs(vals[i] - v) < Math.abs(vals[best] - v)) best = i;
-        return best;
-    }
-
-    private static String[] secs(int[] v) {
-        String[] s = new String[v.length];
-        for (int i = 0; i < v.length; i++) s[i] = v[i] + "s";
-        return s;
-    }
-
-    private static String[] pct(int[] v) {
-        String[] s = new String[v.length];
-        for (int i = 0; i < v.length; i++) s[i] = v[i] + "%";
-        return s;
-    }
-
-    private static Opt toggle(String label, java.util.function.BooleanSupplier get, java.util.function.Consumer<Boolean> set) {
-        return new Opt(label, new String[]{"On", "Off"}, () -> get.getAsBoolean() ? 0 : 1, v -> set.accept(v == 0));
-    }
-
-    private static List<Opt> opts() {
-        List<Opt> o = new ArrayList<>();
-        o.add(new Opt("Menu size", pct(SCALE), () -> closest(SCALE, Config.uiScale), v -> Config.uiScale = SCALE[v]));
-        o.add(new Opt("Layout", new String[]{"New", "Classic"}, () -> Config.layout, v -> Config.layout = v));
-        o.add(new Opt("Tabs position (new)", new String[]{"Left", "Right", "Top"}, () -> Config.tabPos, v -> Config.tabPos = v));
-        o.add(new Opt("Preview side (new)", new String[]{"Left", "Right", "Off"}, () -> Config.previewSide, v -> Config.previewSide = v));
-        o.add(new Opt("Effect speed", pct(SPEED), () -> closest(SPEED, Config.speed), v -> Config.speed = SPEED[v]));
-        o.add(new Opt("Effect size", new String[]{"Low", "Medium", "High"}, () -> Config.intensity, v -> Config.intensity = v));
-        o.add(toggle("Sound", () -> Config.sound, v -> Config.sound = v));
-        o.add(new Opt("Volume", new String[]{"Off", "25%", "50%", "75%", "100%"}, () -> closest(VOL, Config.volume), v -> Config.volume = VOL[v]));
-        o.add(toggle("Kill popup card", () -> Config.popup, v -> Config.popup = v));
-        o.add(toggle("Screen flash", () -> Config.flash, v -> Config.flash = v));
-        o.add(toggle("Kill counter on top", () -> Config.counter, v -> Config.counter = v));
-        o.add(new Opt("Counts kills on", new String[]{"Players", "Mobs", "Everything"}, () -> Config.targets, v -> Config.targets = v));
-        o.add(new Opt("Streak resets after", secs(STREAK), () -> closest(STREAK, Config.streakSecs), v -> Config.streakSecs = STREAK[v]));
-        o.add(toggle("Panel animation", () -> Config.anim, v -> Config.anim = v));
-        o.add(toggle("Performance mode", () -> Config.lowPerf, v -> Config.lowPerf = v));
-        o.add(new Opt("Creator head size", new String[]{"XS", "S", "M", "L", "XL"}, () -> closest(HEAD, Config.headSize), v -> Config.headSize = HEAD[v]));
-        o.add(new Opt("Creator name size", new String[]{"Small", "Medium", "Normal"}, () -> closest(NAME, Config.nameScale), v -> Config.nameScale = NAME[v]));
-        return o;
     }
 
     // ---------------- render ----------------
@@ -221,316 +182,277 @@ public class KillScreen extends Screen {
         scale = Config.uiScale / 100f;
         mx = (int) (mouseX / scale);
         my = (int) (mouseY / scale);
-        vw = (int) (this.width / scale);
-        vh = (int) (this.height / scale);
+        int vw = (int) (this.width / scale), vh = (int) (this.height / scale);
         long now = System.nanoTime();
         dt = Math.min(0.05f, (now - lastNanos) / 1e9f);
         lastNanos = now;
         time += dt;
-        openT = Math.min(1f, openT + dt * 3f);
+        openT = Config.anim ? Math.min(1f, openT + dt * 4f) : 1f;
 
         live = zones;
         zones = new ArrayList<>();
-        tip = null;
 
-        boolean classic = Config.layout == 1;
-        pw = Math.min(classic || Config.previewSide == 2 ? 560 : 640, vw - 16);
-        ph = Math.min(390, vh - 16);
+        pw = Math.min(600, vw - 12);
+        ph = Math.min(346, vh - 12);
         px = (vw - pw) / 2;
         py = (vh - ph) / 2;
-        int tabs = classic ? 0 : Config.tabPos;
-        cx = px + (tabs == 0 ? 52 : 8);
-        cw = pw - (tabs == 2 ? 16 : 60);
-        top = py + (tabs == 2 ? 68 : 40);
-        bottom = py + ph - 38;
-        prevW = !classic && Config.previewSide != 2 && cw > 320 ? Math.min(140, cw / 3) : 0;
-        if (prevW > 0) {
-            cw -= prevW + 8;
-            if (Config.previewSide == 0) { prevX = cx; cx += prevW + 8; }
-            else prevX = cx + cw + 8;
-        }
 
         super.render(g, mouseX, mouseY, partial);
+        float ease = 1f - (1f - openT) * (1f - openT) * (1f - openT);
         g.pose().pushMatrix();
         g.pose().scale(scale, scale);
+        // grows in from the middle when opened
+        float zoom = 0.92f + 0.08f * ease;
+        g.pose().translate(vw / 2f * (1 - zoom), vh / 2f * (1 - zoom));
+        g.pose().scale(zoom, zoom);
 
-        // glow + border + body
         float pulse = 0.5f + 0.5f * (float) Math.sin(time * 1.6f);
-        for (int i = Config.lowPerf ? 0 : 5; i >= 1; i--) round(g, px - i, py - i, pw + 2 * i, ph + 2 * i, alpha(cAccent, (0.10f + 0.10f * pulse) / i));
-        round(g, px, py, pw, ph, mix(cAccent, cBg, 0.45f));
-        round(g, px + 1, py + 1, pw - 2, ph - 2, alpha(cBg, 0.97f));
-
-        g.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1);
+        for (int i = Config.lowPerf ? 0 : 6; i >= 1; i--) {
+            round(g, px - i, py - i, pw + 2 * i, ph + 2 * i, alpha(Theme.ACCENT, (0.08f + 0.06f * pulse) / i));
+        }
+        box(g, px, py, pw, ph, alpha(Theme.BG, 0.97f), mix(Theme.ACCENT, Theme.BG, 0.55f));
         if (Config.anim && !Config.lowPerf) {
+            g.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1);
             fx.draw(g, dt, px, py, pw, ph);
+            g.disableScissor();
         }
-        int seg = 90, sx = px + (int) ((time * 70) % (pw + seg)) - seg;
-        for (int i = 0; i < seg; i += 2) {
-            int xx = sx + i;
-            if (xx > px && xx < px + pw) g.fill(xx, py + 1, xx + 2, py + 2, alpha(cAccent2, (i / (float) seg) * 0.9f));
-        }
-        g.disableScissor();
 
-        drawNav(g);
         drawHeader(g);
+        if (tab == 0) drawEffects(g);
+        else drawSettings(g);
 
-        if (prevW > 0) drawPreview(g);
+        g.pose().popMatrix();
+    }
 
-        g.enableScissor(cx - 2, top - 2, cx + cw + 2, bottom + 2);
-        clipT = top - 2;
-        clipB = bottom + 2;
-        switch (tab) {
-            case 0 -> drawEffects(g);
-            default -> drawSettings(g);
+    private void drawHeader(GuiGraphics g) {
+        big(g, "KILL FX", px + 12, py + 9, 1.5f, TEXT);
+        var skin = Minecraft.getInstance().playerSkinRenderCache().getOrDefault(AUTHOR_PROFILE).playerSkin();
+        PlayerFaceRenderer.draw(g, skin, px + 12, py + 23, 9);
+        text(g, "by " + AUTHOR, px + 24, py + 24, Theme.ACCENT2);
+
+        // tabs with a sliding underline
+        int tx = px + 92;
+        float under = ease("tabline", tab, 16);
+        for (int i = 0; i < TABS.length; i++) {
+            final int idx = i;
+            boolean hv = zone(tx + i * 70, py + 8, 66, 24, () -> tab = idx);
+            center(g, TABS[i], tx + i * 70, 66, py + 16, tab == i ? TEXT : hv ? mix(MUTED, TEXT, 0.6f) : MUTED);
+        }
+        round(g, tx + Math.round(under * 70) + 10, py + 29, 46, 3, Theme.ACCENT);
+
+        int closeX = px + pw - 28;
+        button(g, "close", "x", closeX, py + 11, 18, 18, false, this::onClose);
+
+        if (Config.counter && pw > 440) {
+            String st = Config.kills + " kills  |  best " + Config.bestStreak;
+            int w = this.font.width(st) + 14;
+            box(g, closeX - w - 6, py + 11, w, 18, mix(Theme.BG, Theme.CARD, 0.6f), Theme.LINE);
+            text(g, st, closeX - w + 1, py + 16, MUTED);
+        }
+        g.fill(px + 10, py + 37, px + pw - 10, py + 38, Theme.LINE);
+    }
+
+    private List<Integer> shown() {
+        List<Integer> list = new ArrayList<>();
+        for (int i = 0; i < KillEffects.COUNT; i++) {
+            if (cat == 0 || KillEffects.def(i).cat() == cat) list.add(i);
+        }
+        if (cat == 0) list.add(KillEffects.RANDOM_IDX);
+        return list;
+    }
+
+    private void drawEffects(GuiGraphics g) {
+        int side = Math.min(168, pw / 3);
+        int gx = px + 10, gw = pw - side - 26, top = py + 66, bottom = py + ph - 10;
+
+        // category filters
+        int fx0 = gx;
+        for (int i = 0; i < KillEffects.CATS.length; i++) {
+            final int idx = i;
+            int w = Math.min(this.font.width(KillEffects.CATS[i]) + 16, gw / KillEffects.CATS.length - 2);
+            boolean hv = zone(fx0, py + 43, w, 17, () -> { if (cat != idx) { cat = idx; scrollGoal = scroll = 0; eased.keySet().removeIf(k -> k.startsWith("in")); } });
+            float t = ease("cat" + i, cat == i ? 1 : 0, 16);
+            float h = ease("cath" + i, hv ? 1 : 0, 16);
+            box(g, fx0, py + 43, w, 17, mix(mix(Theme.BG, Theme.CARD, 0.6f), Theme.ACCENT, 0.8f * t + 0.18f * h), mix(Theme.LINE, Theme.ACCENT, Math.max(t, h)));
+            center(g, KillEffects.CATS[i], fx0, w, py + 48, mix(MUTED, TEXT, Math.max(t, h)));
+            fx0 += w + 4;
+        }
+
+        List<Integer> list = shown();
+        int gap = 6, cols = Math.max(3, gw / 76);
+        int cw = (gw - 6 - (cols - 1) * gap) / cols, ch = 54;
+        int rows = (list.size() + cols - 1) / cols;
+        scrollMax = Math.max(0, rows * (ch + gap) - gap + 4 - (bottom - top));
+        scrollGoal = Math.max(0, Math.min(scrollMax, scrollGoal));
+        scroll += (scrollGoal - scroll) * (1f - (float) Math.exp(-dt * 14));
+
+        g.enableScissor(gx - 2, top, gx + gw, bottom);
+        clipT = top;
+        clipB = bottom;
+        for (int n = 0; n < list.size(); n++) {
+            final int idx = list.get(n);
+            KillEffects.Def d = KillEffects.def(idx);
+            // cards slide up one after another when the list appears
+            if (!eased.containsKey("in" + idx)) eased.put("in" + idx, Config.anim ? 0f : 1f);
+            float in = ease("in" + idx, 1, Math.max(5f, 16f - n * 0.45f));
+            int x = gx + (n % cols) * (cw + gap);
+            int y = top + 2 + (n / cols) * (ch + gap) - Math.round(scroll) + Math.round((1 - in) * 14);
+            if (y + ch < top || y > bottom) continue;
+            boolean sel = Config.effect == idx;
+            boolean hv = zone(x, y, cw, ch, () -> { Config.effect = idx; Config.save(); });
+            float s = ease("card" + idx, sel ? 1 : 0, 14);
+            float h = ease("cardh" + idx, hv ? 1 : 0, 16);
+            y -= Math.round(h * 2);
+            box(g, x, y, cw, ch, mix(mix(Theme.BG, Theme.CARD, 0.85f), d.c1(), 0.07f + 0.13f * s + 0.06f * h),
+                    mix(mix(Theme.LINE, d.c1(), h * 0.7f), d.c1(), s));
+            icon(g, d, x + (cw - 27) / 2, y + 8, 3, 0.75f + 0.25f * Math.max(s, h));
+            center(g, fit(d.name(), cw - 6), x, cw, y + ch - 12, mix(MUTED, TEXT, Math.max(0.45f, Math.max(s, h))));
         }
         g.disableScissor();
         clipT = -10000;
         clipB = 10000;
 
-        drawBottom(g);
-
-        if (tip != null) {
-            int w = this.font.width(tip) + 10;
-            round(g, tipX, tipY, w, 16, cLine);
-            round(g, tipX + 1, tipY + 1, w - 2, 14, cCard);
-            text(g, tip, tipX + 5, tipY + 4, TEXT);
+        if (scrollMax > 0) {
+            int track = bottom - top, bar = Math.max(16, track * track / (track + scrollMax));
+            int by = top + Math.round((track - bar) * (scroll / scrollMax));
+            round(g, gx + gw - 3, top, 3, track, alpha(Theme.LINE, 0.7f));
+            round(g, gx + gw - 3, by, 3, bar, Theme.ACCENT);
         }
 
-        float o = 1f - openT;
-        if (o > 0.01f) round(g, px, py, pw, ph, alpha(0x000000, o * o));
-        g.pose().popMatrix();
+        drawDetail(g, px + pw - side - 10, py + 43, side, ph - 53);
     }
 
-    private void drawNav(GuiGraphics g) {
-        int pos = Config.layout == 1 ? 0 : Config.tabPos;
-        if (pos == 2) round(g, px + 6, py + 34, pw - 12, 28, mix(cCard, cBg, 0.3f));
-        else round(g, pos == 0 ? px + 6 : px + pw - 44, py + 34, 38, ph - 40, mix(cCard, cBg, 0.3f));
-
-        for (int i = 0; i < TABS.length; i++) {
-            final int idx = i;
-            int w = 34, h = pos == 2 ? 24 : 30;
-            int x = pos == 0 ? px + 8 : pos == 1 ? px + pw - 42 : px + 8 + i * 38;
-            int y = pos == 2 ? py + 36 : py + 40 + i * 34;
-            boolean hv = zone(x, y, w, h, () -> { tab = idx; setRow = 0; effRow = 0; });
-            float sel = ease("tabsel" + i, tab == i ? 1 : 0, 14);
-            float hh = ease("tabhov" + i, hv ? 1 : 0, 16);
-            if (sel > 0.02f || hh > 0.02f) round(g, x, y, w, h, alpha(cAccent, Math.max(0.95f * sel, 0.14f * hh)));
-            icon(g, i, x + 10, y + (h - 14) / 2, mix(TEXT, cBg, sel));
-            if (hv) { tip = TABS[i]; tipX = pos == 0 ? x + 40 : pos == 1 ? x - this.font.width(TABS[i]) - 16 : x; tipY = pos == 2 ? y + h + 2 : y + 7; }
-        }
-    }
-
-    private void drawHeader(GuiGraphics g) {
-        // creator credit, always top left
-        int hs = Config.headSize;
-        var skin = Minecraft.getInstance().playerSkinRenderCache().getOrDefault(AUTHOR_PROFILE).playerSkin();
-        PlayerFaceRenderer.draw(g, skin, px + 8, py + 7 + (20 - hs) / 2, hs);
-        float ns = Config.nameScale / 100f;
-        String credit = "Made by " + AUTHOR;
-        g.pose().pushMatrix();
-        g.pose().translate(px + 12 + hs, py + 17 - 4 * ns);
-        g.pose().scale(ns, ns);
-        text(g, credit, 0, 0, cAccent2);
-        g.pose().popMatrix();
-        int titleX = px + 22 + hs + Math.round(this.font.width(credit) * ns);
-        bold(g, TABS[tab], titleX, py + 13, TEXT);
-
-        int closeX = px + pw - 26;
-        boolean hv = zone(closeX, py + 10, 16, 16, this::onClose);
-        float hh = ease("closehov", hv ? 1 : 0, 16);
-        round(g, closeX, py + 10, 16, 16, mix(cLine, cAccent, hh));
-        round(g, closeX + 1, py + 11, 14, 14, mix(mix(cCard, cBg, 0.2f), cAccent, hh * 0.5f));
-        center(g, "x", closeX, 16, py + 14, TEXT);
-
-        if (!Config.counter) return;
-        String st = "Kills " + Config.kills + "   Best streak " + Config.bestStreak;
-        int w = this.font.width(st) + 16;
-        int x = closeX - 8 - w;
-        if (x < titleX + this.font.width(TABS[tab]) + 12) return;
-        round(g, x, py + 8, w, 20, cLine);
-        round(g, x + 1, py + 9, w - 2, 18, mix(cCard, cBg, 0.2f));
-        text(g, st, x + 8, py + 14, TEXT);
-    }
-
-    /** Side panel: a looping 2D sketch of the selected effect. */
-    private void drawPreview(GuiGraphics g) {
+    /** Big animated icon, description and the quick controls for the picked effect. */
+    private void drawDetail(GuiGraphics g, int x, int y, int w, int h) {
         KillEffects.Def d = KillEffects.def(Config.effect);
-        int h = bottom - top;
-        round(g, prevX, top, prevW, h, cLine);
-        round(g, prevX + 1, top + 1, prevW - 2, h - 2, mix(cCard, cBg, 0.45f));
-        center(g, fit(d.name(), prevW - 8), prevX, prevW, top + 6, cAccent2);
-        center(g, "Preview", prevX, prevW, bottom - 12, muted());
+        box(g, x, y, w, h, mix(Theme.BG, Theme.CARD, 0.7f), Theme.LINE);
 
-        float mid = prevX + prevW / 2f, feet = top + h * 0.72f, body = feet - 16;
-        g.fill((int) mid - 4, (int) feet - 32, (int) mid + 4, (int) feet - 24, alpha(cLine, 0.9f));
-        g.fill((int) mid - 6, (int) feet - 23, (int) mid + 6, (int) feet, alpha(cLine, 0.9f));
-
-        g.enableScissor(prevX + 2, top + 18, prevX + prevW - 2, bottom - 16);
-        float tick = (time * 20f * Config.speed / 100f) % 40f;
-        float r = prevW * 0.4f;
-        for (int n = 0; n < 2; n++) {
-            float age = (tick - n * 6) / 18f;
-            if (age < 0 || age > 1) continue;
-            int color = alpha(n % 2 == 0 ? d.c1() : d.c2(), 1 - age * age);
-            int count = 24;
-            for (int i = 0; i < count; i++) {
-                float f = i / (float) count;
-                float a = f * 6.2832f, seed = (i * 0.618f + n * 0.37f) % 1f;
-                float reach = r * age * (0.5f + 0.5f * seed);
-                float x = mid, y = body;
-                switch (d.sketch()) {
-                    case RING -> { x += (float) Math.cos(a) * r * age; y += (float) Math.sin(a) * r * age * 0.35f; }
-                    case RISE -> { x += (seed - 0.5f) * 24; y = feet - f * 30 - age * 40; }
-                    case BOLT -> { x += (seed - 0.5f) * 8; y = top + 20 + (body - top - 20) * Math.min(1, age + f * 0.5f); }
-                    case SPIRAL -> { float q = a * 3 + age * 5; x += (float) Math.cos(q) * 18; y = feet - f * 52 - age * 10; }
-                    case IMPLODE -> { x += (float) Math.cos(a) * r * (1 - age); y += (float) Math.sin(a) * r * (1 - age); }
-                    case FOUNTAIN -> { x += (seed - 0.5f) * r * 1.6f * age; y = feet - 100 * age + 80 * age * age - f * 6; }
-                    default -> { x += (float) Math.cos(a + seed) * reach; y += (float) Math.sin(a + seed) * reach; }
-                }
-                g.fill((int) x, (int) y, (int) x + 2, (int) y + 2, color);
-            }
+        boolean compact = h < 270;
+        int stage = compact ? 70 : 100;
+        int cx = x + w / 2, cy = y + stage / 2 + 4;
+        g.enableScissor(x + 2, y + 2, x + w - 2, y + stage + 6);
+        for (int i = 0; i < (Config.lowPerf ? 0 : 28); i++) {
+            float life = (time * 0.55f + i * 0.618f) % 1f;
+            float angle = i * 2.39996f + time * 0.25f;
+            float radius = 14 + life * (stage * 0.62f);
+            int sx = cx + Math.round((float) Math.cos(angle) * radius);
+            int sy = cy + Math.round((float) Math.sin(angle) * radius * 0.7f);
+            g.fill(sx, sy, sx + 2, sy + 2, alpha(i % 2 == 0 ? d.c1() : d.c2(), 1 - life));
         }
+        int cell = compact ? 4 : 6;
+        int bob = Math.round((float) Math.sin(time * 2.2f) * 2);
+        String popKey = "pop" + Config.effect;
+        if (!eased.containsKey(popKey)) eased.put(popKey, 0f);
+        float pop = ease(popKey, 1, 10);
+        icon(g, d, cx - cell * 9 / 2, cy - cell * 9 / 2 + bob, cell, pop);
         g.disableScissor();
-    }
 
-    private void drawBottom(GuiGraphics g) {
-        int y = py + ph - 30;
-        boolean hv = zone(cx, y, 130, 22, () -> {
-            // closes the panel so you can see the effect, then it reopens by itself
-            KillTracker.previewAndReopen(Minecraft.getInstance(), this);
-            status = "Played " + KillEffects.def(Config.effect).name();
+        int ty = y + stage + 10;
+        String name = d.name();
+        float size = this.font.width(name) * 1.4f <= w - 12 ? 1.3f : 1f;
+        big(g, name, x + (w - Math.round(this.font.width(name) * size * 1.08f)) / 2, ty, size, TEXT);
+        ty += 16;
+        int lines = 0;
+        for (var line : this.font.split(Component.literal(d.blurb()), w - 16)) {
+            if (lines++ == 2) break;
+            g.drawString(this.font, line, x + (w - this.font.width(line)) / 2, ty, MUTED, false);
+            ty += 10;
+        }
+
+        int by = y + h - (compact ? 68 : 92);
+        if (!compact) {
+            segments(g, "d-size", x + 8, by, w - 16, 16, new String[]{"Low", "Med", "High"}, Config.intensity,
+                    v -> { Config.intensity = v; Config.save(); });
+            by += 24;
+        }
+        text(g, "Sound", x + 10, by + 3, MUTED);
+        toggleSwitch(g, "d-sound", x + w - 38, by, Config.sound, () -> { Config.sound = !Config.sound; Config.save(); });
+        button(g, "preview", "PREVIEW", x + 8, y + h - 46, w - 16, 20, true,
+                () -> KillTracker.previewAndReopen(Minecraft.getInstance(), this));
+        button(g, "random", "Surprise me", x + 8, y + h - 22, w - 16, 16, false, () -> {
+            Config.effect = (int) (Math.random() * KillEffects.COUNT);
+            Config.save();
         });
-        float hh = ease("prevhov", hv ? 1 : 0, 16);
-        round(g, cx, y, 130, 22, mix(cAccent, 0xFFFFFFFF, 0.25f * hh));
-        round(g, cx + 1, y + 1, 128, 20, mix(mix(cBg, cAccent, 0.6f), cAccent, hh * 0.5f));
-        center(g, "Preview effect", cx, 130, y + 7, 0xFFFFFFFF);
-
-        int rw = 84;
-        int rx = cx + cw - rw;
-        boolean rv = zone(rx, y, rw, 22, () -> { Config.kills = 0; Config.bestStreak = 0; Config.save(); status = "Stats reset"; });
-        float rh = ease("rsthov", rv ? 1 : 0, 16);
-        round(g, rx, y, rw, 22, mix(cLine, cAccent, rh * 0.7f));
-        round(g, rx + 1, y + 1, rw - 2, 20, mix(mix(cCard, cBg, 0.3f), cAccent, rh * 0.15f));
-        center(g, "Reset stats", rx, rw, y + 7, TEXT);
-
-        String s = status;
-        text(g, fit(s, rx - (cx + 140) - 8), cx + 140, y + 7, muted());
     }
 
-    // ---------------- tabs ----------------
-    private static final int EFF_GAP = 6, INFO_H = 72;
-
-    private int effCols() { return cw >= 380 ? 5 : 4; }
-
-    private int effRows() { return (KillEffects.TOTAL + effCols() - 1) / effCols(); }
-
-    /** Card height: as tall as fits while still showing every row at once (34 to 62). */
-    private int effCardH() {
-        int rows = effRows();
-        int h = (bottom - top - INFO_H - 4 - (rows - 1) * EFF_GAP) / rows;
-        return Math.max(34, Math.min(62, h));
+    // ---------------- settings ----------------
+    private static Row heading(String label) {
+        return new Row(label, null, null, null);
     }
 
-    /** Rows shown at once. All of them when they fit; otherwise the grid scrolls. */
-    private int effVis() {
-        int fit = (bottom - top - INFO_H - 4 + EFF_GAP) / (effCardH() + EFF_GAP);
-        return Math.max(2, Math.min(effRows(), fit));
+    private static Row toggle(String label, BooleanSupplier get, Consumer<Boolean> set) {
+        return new Row(label, null, () -> get.getAsBoolean() ? 1 : 0, v -> set.accept(v == 1));
     }
 
-    private int effRowMax() {
-        return Math.max(0, effRows() - effVis());
+    private static int closest(int[] vals, int v) {
+        int best = 0;
+        for (int i = 0; i < vals.length; i++) if (Math.abs(vals[i] - v) < Math.abs(vals[best] - v)) best = i;
+        return best;
     }
 
-    private void drawEffects(GuiGraphics g) {
-        int cols = effCols(), gap = 6;
-        int cwid = (cw - 6 - (cols - 1) * gap) / cols;
-        int chh = effCardH();
-        boolean small = chh < 52;
-        effRow = Math.max(0, Math.min(effRowMax(), effRow));
-        int first = effRow * cols, last = Math.min(KillEffects.TOTAL, first + effVis() * cols);
-        for (int i = first; i < last; i++) {
-            final int idx = i;
-            KillEffects.Def d = KillEffects.def(i);
-            int x = cx + ((i - first) % cols) * (cwid + gap);
-            int y = top + ((i - first) / cols) * (chh + gap);
-            boolean sel = Config.effect == i;
-            boolean hv = zone(x, y, cwid, chh, () -> { Config.effect = idx; Config.save(); status = "Selected " + d.name(); });
-            float hs = ease("fx" + i, sel ? 1 : 0, 12);
-            float hh = ease("fxh" + i, hv ? 1 : 0, 16);
-            round(g, x, y, cwid, chh, mix(cLine, cAccent, 0.9f * hs + 0.35f * hh));
-            round(g, x + 1, y + 1, cwid - 2, chh - 2, mix(mix(cCard, cBg, 0.15f), cAccent, 0.12f * hs));
-
-            // little animated preview
-            int mxc = x + cwid / 2, myc = y + (small ? 13 : 25);
-            disc(g, mxc, myc, small ? 4 : 6, alpha(d.c1(), 0.28f));
-            disc(g, mxc, myc, small ? 3 : 4, alpha(d.c1(), 0.9f));
-            disc(g, mxc, myc, small ? 1 : 2, d.c2());
-            for (int p = 0; p < (Config.lowPerf ? 0 : 6); p++) {
-                double ang = time * 1.1 + p * Math.PI / 3;
-                double rad = (small ? 0.62 : 1.0) * (9 + 7 * (0.5 + 0.5 * Math.sin(time * 2.2 + p * 0.9)));
-                int dx = (int) Math.round(Math.cos(ang) * rad), dy = (int) Math.round(Math.sin(ang) * rad);
-                g.fill(mxc + dx, myc + dy, mxc + dx + 2, myc + dy + 2, p % 2 == 0 ? d.c1() : d.c2());
-            }
-            if (hv && this.font.width(d.name()) > cwid - 6) { tip = d.name(); tipX = x; tipY = y - 14; }
-            center(g, fit(d.name(), cwid - 6), x, cwid, y + chh - (small ? 12 : 15), mix(TEXT, cAccent2, hs));
-        }
-
-        // scrollbar for the effects grid
-        int maxRow = effRowMax();
-        if (maxRow > 0) {
-            int trackH = effVis() * (chh + gap) - gap;
-            int barH = Math.max(14, trackH * effVis() / (maxRow + effVis()));
-            int by = top + Math.round((trackH - barH) * (effRow / (float) maxRow));
-            g.fill(cx + cw - 3, top, cx + cw - 1, top + trackH, alpha(cLine, 0.6f));
-            g.fill(cx + cw - 3, by, cx + cw - 1, by + barH, cAccent);
-        }
-
-        // selected effect info
-        int iy = top + effVis() * (chh + gap) + 2;
-        int ih = bottom - iy;
-        KillEffects.Def d = KillEffects.def(Config.effect);
-        round(g, cx, iy, cw, ih, cLine);
-        round(g, cx + 1, iy + 1, cw - 2, ih - 2, mix(cCard, cBg, 0.2f));
-        g.fill(cx + 5, iy + 6, cx + 7, iy + 26, d.c1());
-        bold(g, d.name(), cx + 12, iy + 6, cAccent2);
-        text(g, fit(d.blurb(), cw - 24), cx + 12, iy + 18, muted());
-        int rowY = iy + ih - 22;
-        text(g, "Size", cx + 12, rowY + 6, muted());
-        chips(g, cx + 44, rowY, 132, 18, new String[]{"Low", "Medium", "High"}, Config.intensity, v -> { Config.intensity = v; Config.save(); });
-        text(g, "Sound", cx + 196, rowY + 6, muted());
-        chips(g, cx + 232, rowY, 70, 18, new String[]{"On", "Off"}, Config.sound ? 0 : 1, v -> { Config.sound = v == 0; Config.save(); });
+    private static List<Row> rows() {
+        List<Row> r = new ArrayList<>();
+        r.add(heading("EFFECTS"));
+        r.add(new Row("Speed", new String[]{"50%", "75%", "100%", "150%", "200%"}, () -> closest(SPEED, Config.speed), v -> Config.speed = SPEED[v]));
+        r.add(new Row("Amount", new String[]{"Low", "Medium", "High"}, () -> Config.intensity, v -> Config.intensity = v));
+        r.add(toggle("Sound", () -> Config.sound, v -> Config.sound = v));
+        r.add(new Row("Volume", new String[]{"0", "25", "50", "75", "100"}, () -> closest(VOL, Config.volume), v -> Config.volume = VOL[v]));
+        r.add(toggle("Screen flash", () -> Config.flash, v -> Config.flash = v));
+        r.add(toggle("Performance mode", () -> Config.lowPerf, v -> Config.lowPerf = v));
+        r.add(heading("KILLS"));
+        r.add(new Row("Count", new String[]{"Players", "Mobs", "Both"}, () -> Config.targets, v -> Config.targets = v));
+        r.add(new Row("Streak resets", new String[]{"5s", "8s", "12s", "20s"}, () -> closest(STREAK, Config.streakSecs), v -> Config.streakSecs = STREAK[v]));
+        r.add(toggle("Kill popup", () -> Config.popup, v -> Config.popup = v));
+        r.add(toggle("Show kill count", () -> Config.counter, v -> Config.counter = v));
+        r.add(heading("MENU"));
+        r.add(new Row("Size", new String[]{"60%", "70%", "80%", "90%", "100%"}, () -> closest(SCALE, Config.uiScale), v -> Config.uiScale = SCALE[v]));
+        r.add(toggle("Animations", () -> Config.anim, v -> Config.anim = v));
+        return r;
     }
-
-
-    private int setRows() { return (opts().size() + 2) / 2; }
-
-    private int setMax() { return Math.max(0, setRows() - (bottom - top) / 36); }
 
     private void drawSettings(GuiGraphics g) {
-        List<Opt> list = opts();
-        setRow = Math.max(0, Math.min(setMax(), setRow));
-        int colw = (cw - 16) / 2;
-        for (int i = 0; i <= list.size(); i++) {
-            int x = cx + (i % 2) * (colw + 10);
-            int y = top + (i / 2 - setRow) * 36 + 2;
-            if (y < top || y > bottom - 20) continue;
-            if (i == list.size()) {
-                text(g, "Open menu key", x, y, TEXT);
-                String key = binding ? "Press a key (Esc cancels)"
-                        : InputConstants.Type.KEYSYM.getOrCreate(Config.openKey).getDisplayName().getString();
-                chips(g, x, y + 12, colw, 20, new String[]{key}, binding ? 0 : -1, v -> binding = true);
+        int x = px + 30, w = pw - 60, top = py + 44, bottom = py + ph - 8;
+        List<Row> list = rows();
+        int total = 0;
+        for (Row r : list) total += r.get() == null && r.names() == null ? 18 : 24;
+        total += 58; // key binding and reset
+        setMax = Math.max(0, total - (bottom - top));
+        setGoal = Math.max(0, Math.min(setMax, setGoal));
+        setScroll += (setGoal - setScroll) * (1f - (float) Math.exp(-dt * 14));
+
+        g.enableScissor(px + 4, top, px + pw - 4, bottom);
+        clipT = top;
+        clipB = bottom;
+        int y = top + 2 - Math.round(setScroll);
+        for (Row r : list) {
+            if (r.get() == null) {
+                text(g, r.label(), x, y + 7, Theme.ACCENT2);
+                g.fill(x + this.font.width(r.label()) + 6, y + 10, x + w, y + 11, Theme.LINE);
+                y += 18;
                 continue;
             }
-            Opt o = list.get(i);
-            text(g, fit(o.label(), colw), x, y, TEXT);
-            chips(g, x, y + 12, colw, 20, o.names(), o.get().getAsInt(), v -> { o.set().accept(v); Config.save(); });
+            round(g, x, y + 1, w, 22, alpha(Theme.CARD, 0.85f));
+            text(g, r.label(), x + 9, y + 8, TEXT);
+            if (r.names() == null) {
+                toggleSwitch(g, "s-" + r.label(), x + w - 37, y + 5, r.get().getAsInt() == 1,
+                        () -> { r.set().accept(1 - r.get().getAsInt()); Config.save(); });
+            } else {
+                int sw = Math.min(220, w * 3 / 5);
+                segments(g, "s-" + r.label(), x + w - sw - 7, y + 4, sw, 16, r.names(), r.get().getAsInt(),
+                        v -> { r.set().accept(v); Config.save(); });
+            }
+            y += 24;
         }
-        if (setMax() > 0) {
-            int trackH = bottom - top, barH = Math.max(14, trackH * (setRows() - setMax()) / setRows());
-            int by = top + (trackH - barH) * setRow / setMax();
-            g.fill(cx + cw - 3, top, cx + cw - 1, bottom, alpha(cLine, 0.6f));
-            g.fill(cx + cw - 3, by, cx + cw - 1, by + barH, cAccent);
-        }
+
+        round(g, x, y + 5, w, 22, alpha(Theme.CARD, 0.85f));
+        text(g, "Open menu key", x + 9, y + 12, TEXT);
+        String key = binding ? "Press a key..." : InputConstants.Type.KEYSYM.getOrCreate(Config.openKey).getDisplayName().getString();
+        button(g, "bind", key, x + w - 107, y + 8, 100, 16, false, () -> binding = true);
+        button(g, "reset", "Reset kill stats", x, y + 33, 110, 18, false,
+                () -> { Config.kills = 0; Config.bestStreak = 0; Config.save(); });
+        g.disableScissor();
+        clipT = -10000;
+        clipB = 10000;
     }
 
     // ---------------- input ----------------
@@ -553,15 +475,9 @@ public class KillScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (tab == 0) {
-            effRow = Math.max(0, Math.min(effRowMax(), effRow - (int) Math.signum(scrollY)));
-            return true;
-        }
-        if (tab == 1) {
-            setRow = Math.max(0, Math.min(setMax(), setRow - (int) Math.signum(scrollY)));
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (tab == 0) scrollGoal = Math.max(0, Math.min(scrollMax, scrollGoal - (float) scrollY * 34));
+        else setGoal = Math.max(0, Math.min(setMax, setGoal - (float) scrollY * 34));
+        return true;
     }
 
     @Override

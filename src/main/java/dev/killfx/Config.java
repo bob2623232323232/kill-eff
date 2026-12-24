@@ -14,20 +14,15 @@ public class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("killfx.json");
 
-    // effect: index into KillEffects, KillEffects.RANDOM_IDX = Random. layout: 0 new, 1 classic.
-    // tabPos: 0 left, 1 right, 2 top. previewSide: 0 left, 1 right, 2 off. openKey: GLFW key code (74 = J).
+    // effect: index into KillEffects, KillEffects.RANDOM_IDX = Random.
+    // openKey: GLFW key code (74 = J).
     public static int effect = 0;
     public static int intensity = 1;
     public static int volume = 75;
     public static int targets = 0;
     public static int streakSecs = 8;
     public static int uiScale = 100;
-    public static int layout = 0;
-    public static int tabPos = 0;
-    public static int previewSide = 1;
     public static int speed = 100;
-    public static int headSize = 12;
-    public static int nameScale = 100;
     public static int openKey = 74;
     public static boolean sound = true;
     public static boolean popup = true;
@@ -57,12 +52,7 @@ public class Config {
             targets = i(o, "targets", targets, 0, 2);
             streakSecs = i(o, "streakSecs", streakSecs, 1, 60);
             uiScale = i(o, "uiScale", uiScale, 50, 100);
-            layout = i(o, "layout", layout, 0, 1);
-            tabPos = i(o, "tabPos", tabPos, 0, 2);
-            previewSide = i(o, "previewSide", previewSide, 0, 2);
             speed = i(o, "speed", speed, 50, 200);
-            headSize = i(o, "headSize", headSize, 8, 20);
-            nameScale = i(o, "nameScale", nameScale, 60, 100);
             openKey = i(o, "openKey", openKey, 32, 348);
             sound = b(o, "sound", sound);
             popup = b(o, "popup", popup);
@@ -73,6 +63,8 @@ public class Config {
             if (old) effect = 0;
             // "Random" sat at 12 before more effects were added.
             else if (o.get("fxv").getAsInt() == 4 && effect == 12) effect = KillEffects.RANDOM_IDX;
+            // and at 20 before the last batch.
+            else if (o.get("fxv").getAsInt() == 5 && effect == 20) effect = KillEffects.RANDOM_IDX;
             kills = i(o, "kills", kills, 0, Integer.MAX_VALUE);
             bestStreak = i(o, "bestStreak", bestStreak, 0, Integer.MAX_VALUE);
         } catch (Exception e) {
@@ -83,19 +75,14 @@ public class Config {
     public static void save() {
         try {
             JsonObject o = new JsonObject();
-            o.addProperty("fxv", 5);
+            o.addProperty("fxv", 6);
             o.addProperty("effect", effect);
             o.addProperty("intensity", intensity);
             o.addProperty("volume", volume);
             o.addProperty("targets", targets);
             o.addProperty("streakSecs", streakSecs);
             o.addProperty("uiScale", uiScale);
-            o.addProperty("layout", layout);
-            o.addProperty("tabPos", tabPos);
-            o.addProperty("previewSide", previewSide);
             o.addProperty("speed", speed);
-            o.addProperty("headSize", headSize);
-            o.addProperty("nameScale", nameScale);
             o.addProperty("openKey", openKey);
             o.addProperty("sound", sound);
             o.addProperty("popup", popup);
