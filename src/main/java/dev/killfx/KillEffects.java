@@ -519,7 +519,7 @@ public final class KillEffects {
         // held still and drawn with small dots, so the face stays sharp
         c.anim(0, 30, f -> {
             if (f % 5 != 0) return;
-            c.art(SKULL, c.y + 1.2, 0.27, ch -> ch == 'o' ? dust(0xFF1A1A, 1.4f) : dust(0xF8FAFC, 1f), 0, 6);
+            c.art(SKULL, c.y + 1.2, 0.2, ch -> ch == 'o' ? dust(0xFF1A1A, 1.8f) : dust(0xFFFFFF, 1.7f), 0, 6);
         });
         c.at(32, () -> {
             c.sphere(ParticleTypes.SOUL, c.y + 3, 50, 0.25);
@@ -570,7 +570,7 @@ public final class KillEffects {
         c.sphere(ParticleTypes.POOF, c.y + 0.3, 30, 0.2);
         c.anim(0, 34, f -> {
             if (f % 5 != 0) return;
-            c.art(GRAVE, c.y + 0.15, 0.27, ch -> ch == 'o' ? dust(0x111111, 1.4f) : dust(0xC3CAD6, 1f), 0, 6);
+            c.art(GRAVE, c.y + 0.15, 0.2, ch -> ch == 'o' ? dust(0x0A0A0A, 1.8f) : dust(0x9AA3B2, 1.7f), 0, 6);
         });
         c.anim(8, 26, f -> {
             double a = f * 0.4;
